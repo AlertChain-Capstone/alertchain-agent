@@ -1,4 +1,5 @@
 from .alerts import DynamoDBAlertIncidentLookup, DynamoDBAlertRepository
+from .baselines import DynamoDBActorBaselineRepository
 from .investigations import (
     DynamoDBEvidenceRepository,
     DynamoDBIncidentRepository,
@@ -7,6 +8,7 @@ from .investigations import (
 )
 
 __all__ = [
+    "DynamoDBActorBaselineRepository",
     "DynamoDBAlertRepository",
     "DynamoDBAlertIncidentLookup",
     "DynamoDBEvidenceRepository",
