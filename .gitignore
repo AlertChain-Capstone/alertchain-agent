@@ -35,3 +35,19 @@ __pycache__/
 
 # Lambda dependencies installed by scripts/vendor-backend-deps.ps1
 backend/vendor/
+
+# Local Python environment
+.venv/
+.pytest_cache/
+
+# Captured CloudTrail data, ground-truth labels and evaluation output (account IDs, IPs, ARNs)
+data/
+
+# AWS credentials and Terraform/Stratus state, never committed
+.aws/
+credentials
+*.pem
+*.tfstate
+*.tfstate.*
+.terraform/
+.stratus-red-team/
