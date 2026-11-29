@@ -127,6 +127,10 @@ def main(argv: list[str] | None = None) -> int:
                         help="Bedrock model or inference profile; an in-region model ID such as "
                              "amazon.nova-micro-v1:0 avoids cross-Region routing an SCP may block")
     parser.add_argument("--limit", type=int, help="evaluate only the first N alerts of each label")
+    parser.add_argument("--price-in", type=float, default=1.0,
+                        help="$ per 1M input tokens (estimate; verify on the Bedrock pricing page)")
+    parser.add_argument("--price-out", type=float, default=5.0,
+                        help="$ per 1M output tokens (estimate; verify on the Bedrock pricing page)")
     args = parser.parse_args(argv)
 
     import boto3
@@ -140,8 +144,24 @@ def main(argv: list[str] | None = None) -> int:
                                   aws_access_key_id="test", aws_secret_access_key="test")
     else:
         dynamodb = session.resource("dynamodb")
+
+    class CountingBedrock:
+        """Wraps bedrock-runtime to tally Converse token usage for a cost estimate."""
+        def __init__(self, inner):
+            self._inner = inner
+            self.in_tokens = self.out_tokens = self.calls = 0
+
+        def converse(self, **kw):
+            resp = self._inner.converse(**kw)
+            u = resp.get("usage", {})
+            self.in_tokens += u.get("inputTokens", 0)
+            self.out_tokens += u.get("outputTokens", 0)
+            self.calls += 1
+            return resp
+
+    meter = CountingBedrock(session.client("bedrock-runtime"))
     llm = BedrockClient(BedrockSettings(model_id=args.model_id, region=args.region),
-                        runtime_client=session.client("bedrock-runtime"))
+                        runtime_client=meter)
     runtime, incidents = build_evaluation_runtime(
         llm,
         DynamoDBSecurityEventRepository(dynamodb.Table(args.alerts_table)),
@@ -163,10 +183,19 @@ def main(argv: list[str] | None = None) -> int:
 
     report = score(results)
     print_report(report, results, truth)
+
+    cost = meter.in_tokens / 1e6 * args.price_in + meter.out_tokens / 1e6 * args.price_out
+    usage = {"bedrock_calls": meter.calls, "input_tokens": meter.in_tokens,
+             "output_tokens": meter.out_tokens, "price_in_per_m": args.price_in,
+             "price_out_per_m": args.price_out, "estimated_cost_usd": round(cost, 4)}
+    print(f"\nCost: {meter.calls} Bedrock calls, {meter.in_tokens:,} input + {meter.out_tokens:,} "
+          f"output tokens. Estimated ${cost:.3f} at ${args.price_in}/${args.price_out} per 1M "
+          f"in/out (verify current Bedrock pricing).")
+
     EVAL_DIR.mkdir(parents=True, exist_ok=True)
     out = EVAL_DIR / f"{datetime.now(UTC):%Y%m%dT%H%M%SZ}.json"
-    out.write_text(json.dumps({"model_id": args.model_id, "report": report, "results": results},
-                              indent=2, default=str), encoding="utf-8")
+    out.write_text(json.dumps({"model_id": args.model_id, "report": report, "usage": usage,
+                               "results": results}, indent=2, default=str), encoding="utf-8")
     print(f"\nPer-alert results -> {out}")
     return 0
 
