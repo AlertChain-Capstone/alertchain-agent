@@ -24,7 +24,7 @@ from domain.investigation import (
 from infra.bedrock import LLMGatewayError, ModelTurn, ToolDefinition, ToolUse
 
 from .conclusion_parser import ConclusionParseError, parse_conclusion
-from .prompts import SYSTEM_PROMPT, initial_user_message
+from .prompts import REPAIR_PROMPT, SYSTEM_PROMPT, initial_user_message
 from .registry import ToolRegistry, UnknownToolError
 from .step_limiter import StepLimiter
 from .tools import ToolContext, ToolInputError
@@ -90,7 +90,7 @@ class AgentOrchestrator:
                 self._investigations.save(inv)  # persist progress after every step
                 continue
 
-            self._finish(inv, turn)
+            self._finish(inv, turn, messages)
             break
 
         self._investigations.save(inv)
@@ -145,7 +145,7 @@ class AgentOrchestrator:
             }
         }
 
-    def _finish(self, inv: Investigation, turn: ModelTurn) -> None:
+    def _finish(self, inv: Investigation, turn: ModelTurn, messages: list[dict[str, Any]]) -> None:
         self._add_step(inv, turn, None, None)
         if turn.stop_reason in _UNUSABLE_STOP_REASONS:
             inv.escalate(f"model stopped with {turn.stop_reason}")
@@ -153,8 +153,23 @@ class AgentOrchestrator:
         known_ids = {e.id for e in self._evidence.list_for_investigation(inv.id)}
         try:
             inv.complete(parse_conclusion(turn.text), known_ids)
+            return
         except (ConclusionParseError, DomainError) as exc:
-            inv.escalate(f"final answer rejected: {exc}")
+            first_error = str(exc)  # bind before the except block clears the name
+        # One self-repair attempt: ask the model to re-emit a corrected JSON conclusion.
+        try:
+            repaired = self._repair(messages, turn, first_error)
+            inv.complete(parse_conclusion(repaired), known_ids)
+        except (ConclusionParseError, DomainError, LLMGatewayError):
+            inv.escalate(f"final answer rejected: {first_error}")
+
+    def _repair(self, messages: list[dict[str, Any]], turn: ModelTurn, error: str) -> str:
+        """Re-ask the model for ONLY a valid, cited JSON conclusion (no tools). Returns its text."""
+        repair_messages = messages + [
+            turn.assistant_message,
+            {"role": "user", "content": [{"text": REPAIR_PROMPT.format(error=error)}]},
+        ]
+        return self._llm.converse(SYSTEM_PROMPT, repair_messages, []).text
 
     def _add_step(
         self,

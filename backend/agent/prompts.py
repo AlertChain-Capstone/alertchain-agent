@@ -20,3 +20,12 @@ When you are done, reply with ONLY this JSON object and no other text:
 
 def initial_user_message(alert_id: str) -> str:
     return f'Investigate alert "{alert_id}".'
+
+
+# Sent when the final answer fails to parse or cite correctly, asking for a corrected object.
+REPAIR_PROMPT = (
+    "Your final answer was rejected: {error}\n"
+    "Reply with ONLY the corrected JSON object in the exact schema given, and nothing else "
+    "(no prose, no code fences). Use valid JSON (commas between every field and array item, "
+    "double-quoted strings) and cite only evidence_ids returned by earlier tool calls."
+)

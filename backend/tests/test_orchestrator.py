@@ -149,6 +149,7 @@ def test_conclusion_without_citations_needs_human_review():
     runtime = FakeBedrockRuntime([
         tool_use_response("get_related_events", {"alert_id": "A-1"}),
         final_response(conclusion_json([], attack_chain=[])),
+        final_response(conclusion_json([], attack_chain=[])),  # repair retry: still uncited
     ])
     inv = make_harness(runtime).run()
 
@@ -160,6 +161,7 @@ def test_conclusion_citing_invented_evidence_needs_human_review():
     runtime = FakeBedrockRuntime([
         tool_use_response("get_related_events", {"alert_id": "A-1"}),
         final_response(conclusion_json([EV1, "INV-1-ev-99"])),
+        final_response(conclusion_json([EV1, "INV-1-ev-99"])),  # repair retry: still invented id
     ])
     inv = make_harness(runtime).run()
 
@@ -167,8 +169,23 @@ def test_conclusion_citing_invented_evidence_needs_human_review():
     assert "INV-1-ev-99" in inv.status_reason
 
 
+def test_malformed_final_answer_is_repaired_then_completes():
+    runtime = FakeBedrockRuntime([
+        tool_use_response("get_related_events", {"alert_id": "A-1"}),
+        final_response("It is malicious, but here is prose with no JSON."),  # fails to parse
+        final_response(conclusion_json([EV1])),  # repair retry: valid, cited JSON
+    ])
+    inv = make_harness(runtime).run()
+
+    assert inv.status is InvestigationStatus.COMPLETED
+    assert inv.conclusion is not None and inv.conclusion.evidence_ids == (EV1,)
+
+
 def test_non_json_final_answer_needs_human_review():
-    runtime = FakeBedrockRuntime([final_response("Looks suspicious, please check.")])
+    runtime = FakeBedrockRuntime([
+        final_response("Looks suspicious, please check."),
+        final_response("Still just prose, no JSON."),  # repair retry: still not JSON
+    ])
     inv = make_harness(runtime).run()
 
     assert inv.status is InvestigationStatus.NEEDS_HUMAN_REVIEW
@@ -179,6 +196,7 @@ def test_invalid_tool_input_returns_error_without_evidence():
     runtime = FakeBedrockRuntime([
         tool_use_response("get_related_events", {"alertId": "A-1"}),
         final_response("not json"),
+        final_response("still not json"),  # repair retry
     ])
     h = make_harness(runtime)
     h.run()
@@ -195,6 +213,7 @@ def test_create_incident_rejects_unknown_evidence():
                           {"title": "x", "severity": "HIGH", "summary": "x",
                            "evidence_ids": ["INV-1-ev-7"]}),
         final_response("not json"),
+        final_response("still not json"),  # repair retry
     ])
     h = make_harness(runtime)
     h.run()
