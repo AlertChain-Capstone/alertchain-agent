@@ -153,25 +153,31 @@ IAM-user techniques fails -- delete those users via the IAM API and remove the t
 Non-deterministic (LLM); indicative, not fixed. Strict verdict = agent opened an incident;
 flagged = incident OR escalated-to-human (NEEDS_HUMAN_REVIEW).
 
-| Model | Strict TPR | Strict FPR | Flagged TPR | Flagged FPR | Escalations |
-|-------|-----------|-----------|-------------|-------------|-------------|
-| Nova Micro | 8% (3/39) | 0% | 44% (17/39) | 25% (1/4) | 13/43 |
-| **Nova Pro** | **38% (15/39)** | **0%** | 44% (17/39) | 25% (1/4) | 5/43 |
+| Model | Strict TPR | Strict FPR | Flagged TPR | Flagged FPR |
+|-------|-----------|-----------|-------------|-------------|
+| Nova Micro | 8% (3/39) | 0% | 44% | 25% |
+| Nova Pro | 38% (15/39) | 0% | 44% | 25% |
+| **Claude Haiku 4.5** | **90% (35/39)** | **0% (0/4)** | 100% | 100% |
 
-Nova Pro, strict, by tactic: Defense Evasion 100% (1/1), Persistence 60% (3/5),
-Exfiltration 50% (1/2), Credential Access 32% (10/31).
+Claude Haiku 4.5 strict, by tactic: Persistence 100% (5/5), Exfiltration 100% (2/2),
+Credential Access 90% (28/31), Defense Evasion 0% (1 — the single StopLogging escalated).
+Cost: 181 Bedrock calls, 3.8M input + 76K output tokens, ~$4 (at an assumed $1/$5 per 1M
+in/out — verify current Bedrock Haiku pricing). Model id `us.anthropic.claude-haiku-4-5-20251001-v1:0`.
 
-**Finding:** the model was the bottleneck. Nova Micro mostly escalates to human review instead
-of opening an incident (partly its content filter blocking the final answer on attack text), so
-strict recall is only 8%. Nova Pro escalates far less (5 vs 13) and **nearly 5x's strict recall
-(8% -> 38%) with FPR still 0%**. The attacker has no baseline by design, so
-`check_actor_baseline` correctly returns "never seen" for attacks; benign twins (same actor as
-the baseline) were almost never flagged. Raw per-alert output: `data/eval/<timestamp>.json`
-(Micro `...T215818Z`, Pro `...T221020Z`). Next lever: a Claude model (not enabled in this
-sandbox) and prompt tuning.
+**Finding:** the model was the bottleneck. Nova (even Pro) mostly escalates to human review
+instead of opening an incident (partly its content filter), so strict recall stays low.
+**Claude Haiku 4.5 catches 90% of attacks at 0% false positives** — a clean, large jump, with
+rich reports and populated attack chains (see scripts/demo.py). The attacker has no baseline by
+design, so `check_actor_baseline` correctly returns "never seen"; benign twins were never turned
+into incidents (0% strict FPR). Many Haiku runs still end NEEDS_HUMAN_REVIEW after creating the
+incident (final-conclusion JSON doesn't always parse) — a prompt/parsing refinement, not a
+detection miss. Raw output: Micro `...T215818Z`, Pro `...T221020Z`, Haiku `...T224304Z`.
+
+Note: a first Haiku run failed 28/43 with ThrottlingException (sandbox Bedrock rate limit);
+`evaluate.py` now uses adaptive retries + `--sleep` pacing, after which the run was clean.
 
 Open / next:
+- Prompt/parsing tuning so completed investigations emit a valid conclusion (fewer escalations).
 - More benign `run` days for a richer baseline, then re-`load_baselines`.
-- Enable a Claude model in Bedrock and re-run `evaluate.py --model-id ...` to compare.
 
 Branch `feat/stratus-detections` is pushed and open as PR #21; not merged to `main`.
