@@ -148,8 +148,26 @@ detonation is logged as AccessDenied) and `iam:DeleteLoginProfile` (so `stratus 
 IAM-user techniques fails -- delete those users via the IAM API and remove the technique's
 `~/.stratus-red-team/<technique>` state dir); also denies us-west-2.
 
-Open:
-- A few days of benign `run`s before baselines are meaningful, then `load_baselines`.
-- Running the full replay + evaluate on real data to produce the final TPR/FPR scores.
+## First end-to-end result (2026-11-29, Nova Micro, 43 alerts: 39 attack + 4 benign twins)
 
-Nothing here is merged to `main`, and nothing is pushed.
+Non-deterministic (LLM); treat as indicative, not fixed. Of 43 investigations: 28 COMPLETED,
+13 NEEDS_HUMAN_REVIEW, 2 FAILED.
+
+- **Verdict = incident created:** TPR 8% (3/39), FPR 0% (0/4).
+- **Verdict = incident OR escalated-to-human:** TPR 44% (17/39), FPR 25% (1/4);
+  by tactic: Exfiltration 100% (2/2), Persistence 80% (4/5), Credential Access 35% (11/31),
+  Defense Evasion 0% (1).
+
+**Finding:** the agent rarely *opens an incident* on real attacks -- it usually escalates to
+NEEDS_HUMAN_REVIEW instead, partly because Nova Micro's content filter blocks the final
+answer on attack text. So strict recall is low (8%), but "flagged for a human" recall is 44%.
+The attacker has no baseline by design, so `check_actor_baseline` correctly returns "never
+seen" for attacks; benign twins (same actor as the baseline) were almost never flagged (good).
+This motivates: a stronger model, prompt tuning, and/or counting escalation as a catch. Raw
+per-alert output: `data/eval/<timestamp>.json`.
+
+Open / next:
+- More benign `run` days for a richer baseline, then re-`load_baselines`.
+- Re-run `evaluate.py` with a stronger Bedrock model to compare the score.
+
+Branch `feat/stratus-detections` is pushed and open as PR #21; not merged to `main`.
