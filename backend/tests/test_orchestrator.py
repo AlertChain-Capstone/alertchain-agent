@@ -191,6 +191,22 @@ def test_submit_conclusion_tool_completes_with_attack_chain():
     assert inv.conclusion.severity.value == "HIGH"
 
 
+def test_submit_conclusion_without_citations_falls_back_to_gathered_evidence():
+    # Bedrock does not enforce minItems, so the model may omit evidence_ids; the gathered
+    # evidence (EV1 from get_related_events) is used so a well-evidenced verdict is not lost.
+    runtime = FakeBedrockRuntime([
+        tool_use_response("get_related_events", {"alert_id": "A-1"}),
+        tool_use_response("submit_conclusion", {
+            "summary": "Secret retrieval by an unbaselined role.",
+            "severity": "HIGH", "confidence": "MEDIUM",
+            "attack_chain": [], "evidence_ids": []}),
+    ])
+    inv = make_harness(runtime).run()
+
+    assert inv.status is InvestigationStatus.COMPLETED
+    assert inv.conclusion.evidence_ids == (EV1,)
+
+
 def test_submit_conclusion_citing_unknown_evidence_escalates():
     runtime = FakeBedrockRuntime([
         tool_use_response("get_related_events", {"alert_id": "A-1"}),

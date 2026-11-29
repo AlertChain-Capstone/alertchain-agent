@@ -156,12 +156,20 @@ class AgentOrchestrator:
         }
 
     def _finish_structured(self, inv: Investigation, turn: ModelTurn, tool_use: ToolUse) -> None:
-        """Complete from a validated submit_conclusion tool call. Only citation correctness can
-        still fail (the schema can't check which evidence ids exist), so that escalates."""
+        """Complete from a validated submit_conclusion tool call. Bedrock does not enforce
+        minItems, so the model sometimes omits the top-level citations even though it gathered
+        evidence; fall back to the attack-chain citations, then to all evidence actually
+        collected, so a well-evidenced verdict is not thrown away. Escalates only if the model
+        cites an unknown id or truly gathered nothing."""
         self._add_step(inv, turn, tool_use, {"conclusion": tool_use.input})
         known_ids = {e.id for e in self._evidence.list_for_investigation(inv.id)}
+        data = dict(tool_use.input)
+        if not (data.get("evidence_ids") or []):
+            from_chain = [eid for stage in (data.get("attack_chain") or [])
+                          for eid in (stage.get("evidence_ids") or [])]
+            data["evidence_ids"] = list(dict.fromkeys(from_chain)) or sorted(known_ids)
         try:
-            inv.complete(conclusion_from_tool_input(tool_use.input), known_ids)
+            inv.complete(conclusion_from_tool_input(data), known_ids)
         except (KeyError, TypeError, ValueError, DomainError) as exc:
             inv.escalate(f"final answer rejected: {exc}")
 
