@@ -63,7 +63,9 @@ def test_tool_calls_then_final_answer_completes_with_cited_evidence():
     first, second = runtime.requests[0], runtime.requests[1]
     assert first["modelId"] == "us.amazon.nova-micro-v1:0"
     assert first["inferenceConfig"]["maxTokens"] == 600
-    assert [t["toolSpec"]["name"] for t in first["toolConfig"]["tools"]] == h.tool_names
+    # The agent is offered the registry tools plus the submit_conclusion final-answer tool.
+    assert [t["toolSpec"]["name"] for t in first["toolConfig"]["tools"]] == \
+        [*h.tool_names, "submit_conclusion"]
     tool_result = second["messages"][-1]["content"][0]["toolResult"]
     assert tool_result["toolUseId"] == "tu-1"
     assert tool_result["status"] == "success"
@@ -162,6 +164,39 @@ def test_conclusion_citing_invented_evidence_needs_human_review():
         tool_use_response("get_related_events", {"alert_id": "A-1"}),
         final_response(conclusion_json([EV1, "INV-1-ev-99"])),
         final_response(conclusion_json([EV1, "INV-1-ev-99"])),  # repair retry: still invented id
+    ])
+    inv = make_harness(runtime).run()
+
+    assert inv.status is InvestigationStatus.NEEDS_HUMAN_REVIEW
+    assert "INV-1-ev-99" in inv.status_reason
+
+
+def test_submit_conclusion_tool_completes_with_attack_chain():
+    runtime = FakeBedrockRuntime([
+        tool_use_response("get_related_events", {"alert_id": "A-1"}),
+        tool_use_response("submit_conclusion", {
+            "summary": "Credential compromise then persistence.",
+            "severity": "HIGH", "confidence": "HIGH",
+            "attack_chain": [
+                {"description": "Console login from new IP", "evidence_ids": [EV1]},
+                {"description": "CreateAccessKey for persistence", "evidence_ids": [EV1]},
+            ],
+            "evidence_ids": [EV1],
+        }),
+    ])
+    inv = make_harness(runtime).run()
+
+    assert inv.status is InvestigationStatus.COMPLETED
+    assert len(inv.conclusion.attack_chain.stages) == 2
+    assert inv.conclusion.severity.value == "HIGH"
+
+
+def test_submit_conclusion_citing_unknown_evidence_escalates():
+    runtime = FakeBedrockRuntime([
+        tool_use_response("get_related_events", {"alert_id": "A-1"}),
+        tool_use_response("submit_conclusion", {
+            "summary": "x", "severity": "HIGH", "confidence": "LOW",
+            "attack_chain": [], "evidence_ids": [EV1, "INV-1-ev-99"]}),
     ])
     inv = make_harness(runtime).run()
 

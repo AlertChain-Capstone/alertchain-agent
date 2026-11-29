@@ -24,6 +24,7 @@ from domain.investigation import (
 from infra.bedrock import LLMGatewayError, ModelTurn, ToolDefinition, ToolUse
 
 from .conclusion_parser import ConclusionParseError, parse_conclusion
+from .conclusion_tool import CONCLUSION_TOOL, SUBMIT_CONCLUSION, conclusion_from_tool_input
 from .prompts import REPAIR_PROMPT, SYSTEM_PROMPT, initial_user_message
 from .registry import ToolRegistry, UnknownToolError
 from .step_limiter import StepLimiter
@@ -72,16 +73,25 @@ class AgentOrchestrator:
             {"role": "user", "content": [{"text": initial_user_message(inv.alert_id)}]}
         ]
 
+        tools = [*self._registry.tools, CONCLUSION_TOOL]
         while True:
             if reason := limiter.limit_reason():
                 inv.escalate(reason)
                 break
             try:
-                turn = self._llm.converse(SYSTEM_PROMPT, messages, self._registry.tools)
+                turn = self._llm.converse(SYSTEM_PROMPT, messages, tools)
             except LLMGatewayError as exc:
                 inv.fail(str(exc))
                 break
             limiter.record_step()
+
+            # The final verdict arrives as a submit_conclusion tool call (validated structured
+            # output), not free text -- so it can never be malformed JSON.
+            conclusion_use = next(
+                (tu for tu in turn.tool_uses if tu.name == SUBMIT_CONCLUSION), None)
+            if conclusion_use is not None:
+                self._finish_structured(inv, turn, conclusion_use)
+                break
 
             if turn.tool_uses:
                 messages.append(turn.assistant_message)
@@ -144,6 +154,16 @@ class AgentOrchestrator:
                 "status": "error",
             }
         }
+
+    def _finish_structured(self, inv: Investigation, turn: ModelTurn, tool_use: ToolUse) -> None:
+        """Complete from a validated submit_conclusion tool call. Only citation correctness can
+        still fail (the schema can't check which evidence ids exist), so that escalates."""
+        self._add_step(inv, turn, tool_use, {"conclusion": tool_use.input})
+        known_ids = {e.id for e in self._evidence.list_for_investigation(inv.id)}
+        try:
+            inv.complete(conclusion_from_tool_input(tool_use.input), known_ids)
+        except (KeyError, TypeError, ValueError, DomainError) as exc:
+            inv.escalate(f"final answer rejected: {exc}")
 
     def _finish(self, inv: Investigation, turn: ModelTurn, messages: list[dict[str, Any]]) -> None:
         self._add_step(inv, turn, None, None)
