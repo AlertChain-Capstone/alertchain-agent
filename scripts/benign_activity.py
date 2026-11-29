@@ -27,7 +27,7 @@ import sys
 import time
 from datetime import UTC, datetime, timedelta
 
-from _common import BENIGN_DIR, add_aws_arguments, aws_session
+from _common import BENIGN_DIR, add_aws_arguments, aws_session, require_expected_account
 
 MARKER = "alertchain-benign"
 SERVICE_USER = "ops-reporting-svc"
@@ -203,15 +203,37 @@ def teardown(session, args) -> None:
     print("Fixtures removed. Captured data in data/benign/ is kept.")
 
 
+def status(args) -> int:
+    """Local-only: has a benign run happened today, and how much is collected? No AWS calls."""
+    from datetime import date
+
+    runs = [json.loads(line) for line in RUNS.read_text(encoding="utf-8").splitlines()
+            if line.strip()] if RUNS.is_file() else []
+    today = datetime.now(UTC).date().isoformat()
+    today_runs = [r for r in runs if r["start"].startswith(today)]
+    uncollected = [r for r in runs if not r.get("collected")]
+    days = sorted({r["start"][:10] for r in runs})
+    print(f"fixtures: {'present' if FIXTURES.is_file() else 'MISSING (run setup)'}")
+    print(f"runs total: {len(runs)} across {len(days)} day(s) {days}")
+    print(f"today ({today}): {'DONE (' + str(len(today_runs)) + ' run)' if today_runs else 'NOT RUN YET'}")
+    print(f"uncollected runs: {len(uncollected)}")
+    # Machine-readable last line for quick checks.
+    print(f"STATUS today_done={bool(today_runs)} days={len(days)} uncollected={len(uncollected)}")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("command", choices=("setup", "run", "collect", "teardown"))
-    add_aws_arguments(parser)
+    parser.add_argument("command", choices=("setup", "run", "collect", "teardown", "status"))
+    add_aws_arguments(parser, require_account=False)  # status needs no AWS; enforced below otherwise
     parser.add_argument("--yes", action="store_true", help="skip typed confirmation (setup/teardown)")
     parser.add_argument("--min-age-minutes", type=int, default=15)
     args = parser.parse_args(argv)
-    session = aws_session(args)
     BENIGN_DIR.mkdir(parents=True, exist_ok=True)
+    if args.command == "status":
+        return status(args)
+    require_expected_account(args)
+    session = aws_session(args)
     {"setup": setup, "run": run, "collect": collect, "teardown": teardown}[args.command](session, args)
     return 0
 
