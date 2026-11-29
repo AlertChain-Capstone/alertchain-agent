@@ -148,26 +148,30 @@ detonation is logged as AccessDenied) and `iam:DeleteLoginProfile` (so `stratus 
 IAM-user techniques fails -- delete those users via the IAM API and remove the technique's
 `~/.stratus-red-team/<technique>` state dir); also denies us-west-2.
 
-## First end-to-end result (2026-11-29, Nova Micro, 43 alerts: 39 attack + 4 benign twins)
+## End-to-end results (2026-11-29, 43 alerts: 39 attack + 4 benign twins)
 
-Non-deterministic (LLM); treat as indicative, not fixed. Of 43 investigations: 28 COMPLETED,
-13 NEEDS_HUMAN_REVIEW, 2 FAILED.
+Non-deterministic (LLM); indicative, not fixed. Strict verdict = agent opened an incident;
+flagged = incident OR escalated-to-human (NEEDS_HUMAN_REVIEW).
 
-- **Verdict = incident created:** TPR 8% (3/39), FPR 0% (0/4).
-- **Verdict = incident OR escalated-to-human:** TPR 44% (17/39), FPR 25% (1/4);
-  by tactic: Exfiltration 100% (2/2), Persistence 80% (4/5), Credential Access 35% (11/31),
-  Defense Evasion 0% (1).
+| Model | Strict TPR | Strict FPR | Flagged TPR | Flagged FPR | Escalations |
+|-------|-----------|-----------|-------------|-------------|-------------|
+| Nova Micro | 8% (3/39) | 0% | 44% (17/39) | 25% (1/4) | 13/43 |
+| **Nova Pro** | **38% (15/39)** | **0%** | 44% (17/39) | 25% (1/4) | 5/43 |
 
-**Finding:** the agent rarely *opens an incident* on real attacks -- it usually escalates to
-NEEDS_HUMAN_REVIEW instead, partly because Nova Micro's content filter blocks the final
-answer on attack text. So strict recall is low (8%), but "flagged for a human" recall is 44%.
-The attacker has no baseline by design, so `check_actor_baseline` correctly returns "never
-seen" for attacks; benign twins (same actor as the baseline) were almost never flagged (good).
-This motivates: a stronger model, prompt tuning, and/or counting escalation as a catch. Raw
-per-alert output: `data/eval/<timestamp>.json`.
+Nova Pro, strict, by tactic: Defense Evasion 100% (1/1), Persistence 60% (3/5),
+Exfiltration 50% (1/2), Credential Access 32% (10/31).
+
+**Finding:** the model was the bottleneck. Nova Micro mostly escalates to human review instead
+of opening an incident (partly its content filter blocking the final answer on attack text), so
+strict recall is only 8%. Nova Pro escalates far less (5 vs 13) and **nearly 5x's strict recall
+(8% -> 38%) with FPR still 0%**. The attacker has no baseline by design, so
+`check_actor_baseline` correctly returns "never seen" for attacks; benign twins (same actor as
+the baseline) were almost never flagged. Raw per-alert output: `data/eval/<timestamp>.json`
+(Micro `...T215818Z`, Pro `...T221020Z`). Next lever: a Claude model (not enabled in this
+sandbox) and prompt tuning.
 
 Open / next:
 - More benign `run` days for a richer baseline, then re-`load_baselines`.
-- Re-run `evaluate.py` with a stronger Bedrock model to compare the score.
+- Enable a Claude model in Bedrock and re-run `evaluate.py --model-id ...` to compare.
 
 Branch `feat/stratus-detections` is pushed and open as PR #21; not merged to `main`.
