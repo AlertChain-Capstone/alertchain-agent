@@ -51,6 +51,7 @@ def _from_item(item: dict[str, Any]) -> NormalizedAlert:
         created_time=datetime.fromisoformat(item["createdTime"].replace("Z", "+00:00")),
         source=item["source"], principal=item.get("principal"), resource=item.get("resource"),
         region=item["region"], raw_detail=_json_value(item.get("rawEvent")),
+        detection=item.get("detection"),
     )
 
 
@@ -130,6 +131,8 @@ class DynamoDBAlertRepository(AlertRepository):
         # Missing index keys keep unknown principals out of the sparse GSI.
         if alert.principal is not None:
             item["principal"] = alert.principal
+        if alert.detection:
+            item["detection"] = dict(alert.detection)
         try:
             self._table.put_item(Item=item, ConditionExpression="attribute_not_exists(alertId)")
         except ClientError as exc:
