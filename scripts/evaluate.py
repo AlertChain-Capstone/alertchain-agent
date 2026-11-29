@@ -127,6 +127,8 @@ def main(argv: list[str] | None = None) -> int:
                         help="Bedrock model or inference profile; an in-region model ID such as "
                              "amazon.nova-micro-v1:0 avoids cross-Region routing an SCP may block")
     parser.add_argument("--limit", type=int, help="evaluate only the first N alerts of each label")
+    parser.add_argument("--sleep", type=float, default=2.0,
+                        help="seconds to pause between investigations (avoids Bedrock throttling)")
     parser.add_argument("--price-in", type=float, default=1.0,
                         help="$ per 1M input tokens (estimate; verify on the Bedrock pricing page)")
     parser.add_argument("--price-out", type=float, default=5.0,
@@ -134,6 +136,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     import boto3
+    from botocore.config import Config
 
     from infra.bedrock import BedrockClient, BedrockSettings
     from infra.dynamodb import DynamoDBActorBaselineRepository, DynamoDBSecurityEventRepository
@@ -159,7 +162,12 @@ def main(argv: list[str] | None = None) -> int:
             self.calls += 1
             return resp
 
-    meter = CountingBedrock(session.client("bedrock-runtime"))
+    # Adaptive retries so Bedrock on-demand throttling (common on sandbox rate limits) is
+    # backed off and retried instead of failing the investigation.
+    bedrock = session.client("bedrock-runtime",
+                             config=Config(retries={"max_attempts": 12, "mode": "adaptive"},
+                                           read_timeout=120))
+    meter = CountingBedrock(bedrock)
     llm = BedrockClient(BedrockSettings(model_id=args.model_id, region=args.region),
                         runtime_client=meter)
     runtime, incidents = build_evaluation_runtime(
@@ -180,6 +188,8 @@ def main(argv: list[str] | None = None) -> int:
         results.append({**t, **outcome})
         mark = "INCIDENT" if outcome["incident_created"] else outcome["status"]
         print(f"  [{i}/{len(todo)}] {t['label']:<9} {t['event_name']:<28} -> {mark}", flush=True)
+        import time
+        time.sleep(args.sleep)  # ease off sandbox Bedrock rate limits between investigations
 
     report = score(results)
     print_report(report, results, truth)
