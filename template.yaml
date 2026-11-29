@@ -372,17 +372,13 @@ Resources:
     Properties:
       EventBusName: default
       State: ENABLED
+      # Kept in sync with backend/ingestion/detections.py (eventbridge_pattern());
+      # test_detections.py fails if they drift. Event names are the real ones captured
+      # from Stratus Red Team detonations (see docs/stratus-detections.md).
       EventPattern:
         detail-type:
           - AWS API Call via CloudTrail
         $or:
-          - source:
-              - aws.iam
-            detail:
-              eventSource:
-                - iam.amazonaws.com
-              eventName:
-                - CreateAccessKey
           - source:
               - aws.cloudtrail
             detail:
@@ -390,6 +386,46 @@ Resources:
                 - cloudtrail.amazonaws.com
               eventName:
                 - StopLogging
+          - source:
+              - aws.ec2
+            detail:
+              eventSource:
+                - ec2.amazonaws.com
+              eventName:
+                - ModifySnapshotAttribute
+          - source:
+              - aws.iam
+            detail:
+              eventSource:
+                - iam.amazonaws.com
+              eventName:
+                - AttachUserPolicy
+                - CreateAccessKey
+                - CreateLoginProfile
+                - CreateUser
+          - source:
+              - aws.s3
+            detail:
+              eventSource:
+                - s3.amazonaws.com
+              eventName:
+                - PutBucketPolicy
+          - source:
+              - aws.secretsmanager
+            detail:
+              eventSource:
+                - secretsmanager.amazonaws.com
+              eventName:
+                - GetSecretValue
+                - ListSecrets
+          - source:
+              - aws.ssm
+            detail:
+              eventSource:
+                - ssm.amazonaws.com
+              eventName:
+                - DescribeParameters
+                - GetParameters
       Targets:
         - Id: AlertchainBackend
           Arn: !GetAtt BackendFunction.Arn

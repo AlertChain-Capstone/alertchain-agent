@@ -190,6 +190,11 @@ def record(event: dict) -> dict:
     return json.loads(event["CloudTrailEvent"])
 
 
+# SDK boilerplate every Stratus detonation makes (not part of any technique's attack).
+SDK_PREFLIGHT = {("ec2.amazonaws.com", "DescribeAccountAttributes"),
+                 ("sts.amazonaws.com", "GetCallerIdentity")}
+
+
 def is_detonation(rec: dict, principal_arn: str) -> bool:
     ua = rec.get("userAgent") or ""
     return STRATUS_UA in ua and rec.get("userIdentity", {}).get("arn") == principal_arn
@@ -222,8 +227,14 @@ def summarize(label: dict, ours: list[dict], principal_arn: str, sig_start: date
     and fill the label. The attack set is only the stratus-made events at/after sig_start;
     everything earlier is warmup/setup the agent should not treat as the attack."""
     hits = [e for e in ours if is_detonation(record(e), principal_arn)]
-    attack = [e for e in hits if parse_time(e["EventTime"]) >= sig_start]
+    after = [e for e in hits if parse_time(e["EventTime"]) >= sig_start]
     warmup = [e for e in hits if parse_time(e["EventTime"]) < sig_start]
+    # Drop SDK preflight (e.g. ec2:DescribeAccountAttributes) from the attack signature: it is
+    # boilerplate the SDK emits on every detonation, not the technique's malicious action.
+    attack = [e for e in after
+              if (record(e)["eventSource"], record(e)["eventName"]) not in SDK_PREFLIGHT]
+    label["sdk_preflight_names"] = sorted({f"{record(e)['eventSource']}:{record(e)['eventName']}"
+                                           for e in after if e not in attack})
     att = [record(e) for e in attack]
     label.update({
         "attack_event_ids": [r["eventID"] for r in att],

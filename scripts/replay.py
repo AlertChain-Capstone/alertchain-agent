@@ -119,8 +119,16 @@ def replay(rows, normalizer: CloudTrailNormalizer, store, ua_mode: str) -> tuple
     stats: Counter = Counter()
     for rec, gt in rows:
         clean, changes = scrub(rec, ua_mode)
-        alert = normalizer.normalize(to_eventbridge_event(clean))
         key = gt["label"]
+        try:
+            alert = normalizer.normalize(to_eventbridge_event(clean))
+        except ValueError as exc:
+            # A malformed selected event (e.g. a denied call with no requestParameters) should
+            # not abort the whole replay; record it as an ingestion error and move on.
+            stats[f"{key}:ingest_error"] += 1
+            truth.append({"alert_id": None, "event_id": rec.get("eventID"), "detected": False,
+                          "event_name": rec.get("eventName"), "ingest_error": str(exc), **gt})
+            continue
         if alert is None:
             stats[f"{key}:not_detected"] += 1
             truth.append({"alert_id": None, "event_id": rec.get("eventID"), "detected": False,

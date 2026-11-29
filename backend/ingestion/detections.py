@@ -37,7 +37,9 @@ class Detection:
                 if k in ("rule_id", "tactic", "technique_id", "technique")}
 
 
+_IAM = "iam.amazonaws.com"
 DETECTIONS: tuple[Detection, ...] = (
+    # Defense Evasion -- aws.defense-evasion.cloudtrail-stop
     Detection(
         rule_id="AC-DE-001", source="aws.cloudtrail", event_source="cloudtrail.amazonaws.com",
         event_name="StopLogging", severity=Severity.HIGH,
@@ -45,12 +47,77 @@ DETECTIONS: tuple[Detection, ...] = (
         technique="Impair Defenses: Disable or Modify Cloud Logs",
         resource_fields=("name",), resource_required=True,
     ),
+    # Persistence -- aws.persistence.iam-backdoor-user / iam-create-admin-user
     Detection(
-        rule_id="AC-PE-001", source="aws.iam", event_source="iam.amazonaws.com",
+        rule_id="AC-PE-001", source="aws.iam", event_source=_IAM,
         event_name="CreateAccessKey", severity=Severity.MEDIUM,
         tactic="Persistence", technique_id="T1098.001",
         technique="Account Manipulation: Additional Cloud Credentials",
         resource_fields=("userName",),
+    ),
+    Detection(
+        rule_id="AC-PE-002", source="aws.iam", event_source=_IAM,
+        event_name="CreateUser", severity=Severity.MEDIUM,
+        tactic="Persistence", technique_id="T1136.003",
+        technique="Create Account: Cloud Account",
+        resource_fields=("userName",),
+    ),
+    Detection(
+        rule_id="AC-PE-003", source="aws.iam", event_source=_IAM,
+        event_name="AttachUserPolicy", severity=Severity.HIGH,
+        tactic="Privilege Escalation", technique_id="T1098.003",
+        technique="Account Manipulation: Additional Cloud Roles",
+        resource_fields=("userName",),
+    ),
+    # aws.persistence.iam-create-user-login-profile (SCP may deny it; the denied call is logged)
+    Detection(
+        rule_id="AC-PE-004", source="aws.iam", event_source=_IAM,
+        event_name="CreateLoginProfile", severity=Severity.MEDIUM,
+        tactic="Persistence", technique_id="T1098",
+        technique="Account Manipulation",
+        resource_fields=("userName",),
+    ),
+    # Credential Access -- ssm-retrieve-securestring-parameters / secretsmanager-retrieve-secrets
+    Detection(
+        rule_id="AC-CA-001", source="aws.ssm", event_source="ssm.amazonaws.com",
+        event_name="GetParameters", severity=Severity.MEDIUM,
+        tactic="Credential Access", technique_id="T1555.006",
+        technique="Credentials from Password Stores: Cloud Secrets Management Stores",
+        resource_fields=("names",),
+    ),
+    Detection(
+        rule_id="AC-CA-002", source="aws.ssm", event_source="ssm.amazonaws.com",
+        event_name="DescribeParameters", severity=Severity.LOW,
+        tactic="Discovery", technique_id="T1526",
+        technique="Cloud Service Discovery",
+    ),
+    Detection(
+        rule_id="AC-CA-003", source="aws.secretsmanager", event_source="secretsmanager.amazonaws.com",
+        event_name="GetSecretValue", severity=Severity.MEDIUM,
+        tactic="Credential Access", technique_id="T1555.006",
+        technique="Credentials from Password Stores: Cloud Secrets Management Stores",
+        resource_fields=("secretId",),
+    ),
+    Detection(
+        rule_id="AC-CA-004", source="aws.secretsmanager", event_source="secretsmanager.amazonaws.com",
+        event_name="ListSecrets", severity=Severity.LOW,
+        tactic="Discovery", technique_id="T1526",
+        technique="Cloud Service Discovery",
+    ),
+    # Exfiltration -- s3-backdoor-bucket-policy / ec2-share-ebs-snapshot
+    Detection(
+        rule_id="AC-EX-001", source="aws.s3", event_source="s3.amazonaws.com",
+        event_name="PutBucketPolicy", severity=Severity.HIGH,
+        tactic="Exfiltration", technique_id="T1537",
+        technique="Transfer Data to Cloud Account",
+        resource_fields=("bucketName",),
+    ),
+    Detection(
+        rule_id="AC-EX-002", source="aws.ec2", event_source="ec2.amazonaws.com",
+        event_name="ModifySnapshotAttribute", severity=Severity.HIGH,
+        tactic="Exfiltration", technique_id="T1537",
+        technique="Transfer Data to Cloud Account",
+        resource_fields=("snapshotId",),
     ),
 )
 
