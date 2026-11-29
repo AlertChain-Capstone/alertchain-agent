@@ -100,8 +100,8 @@ def attack_records() -> list[tuple[dict, dict]]:
 def benign_records() -> list[tuple[dict, dict]]:
     rows = []
     for path in sorted(BENIGN_DIR.glob("*.json")):
-        if path.name.endswith(".meta.json"):
-            continue
+        if path.name.endswith(".meta.json") or path.name == "fixtures.json":
+            continue  # fixtures.json is config, not a capture
         meta_path = path.with_suffix(".meta.json")
         twins = json.loads(meta_path.read_text(encoding="utf-8")).get("twin_event_ids", {}) \
             if meta_path.is_file() else {}
