@@ -78,9 +78,9 @@ def test_step_limit_reached_needs_human_review():
     inv = h.run()
 
     assert inv.status is InvestigationStatus.NEEDS_HUMAN_REVIEW
-    assert "step limit of 6" in inv.status_reason
-    assert len(runtime.requests) == 6
-    assert len(inv.steps) == 6
+    assert "step limit of 10" in inv.status_reason
+    assert len(runtime.requests) == 10
+    assert len(inv.steps) == 10
     assert inv.conclusion is None
     assert h.investigations.get(INVESTIGATION_ID).status is InvestigationStatus.NEEDS_HUMAN_REVIEW
 
