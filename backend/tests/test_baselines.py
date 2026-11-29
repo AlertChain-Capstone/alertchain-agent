@@ -51,6 +51,8 @@ def test_builds_known_ips_actions_regions_per_actor():
     assert ops["regions"] == ["us-east-1", "us-east-2"]
     assert ops["event_sources"] == ["ec2.amazonaws.com", "s3.amazonaws.com"]
     assert ops["event_count"] == 3
+    assert ops["action_counts"] == {"DescribeInstances": 1, "ListBuckets": 2}
+    assert ops["days_observed"] == 3  # 2026-11-19 .. 2026-11-21 inclusive
     assert ops["first_seen"] == "2026-11-19T08:00:00Z"
     assert ops["last_seen"] == "2026-11-21T09:00:00Z"
     assert baselines["other"]["typical_actions"] == ["GetParameter"]
@@ -129,11 +131,35 @@ def test_check_actor_baseline_returns_real_baseline_data():
         repo.put_baseline(baseline)
     tool = CheckActorBaselineTool(repo)
     result = tool.execute({"actor": "ops-admin", "source_ip": "203.0.113.9",
-                           "event_name": "CreateAccessKey"}, context=None)
+                           "event_name": "CreateAccessKey", "region": "ap-south-1"}, context=None)
     assert result.data["baseline_found"] is True
     assert result.data["ip_is_known"] is False
     assert result.data["action_is_typical"] is True
+    assert result.data["region_is_known"] is False       # baseline only has us-east-2
+    assert result.data["action_count_in_baseline"] == 1
+    assert result.data["event_count"] == 2
     assert "NOT known" in result.summary
+
+
+def test_check_actor_baseline_flags_region_and_untypical_action():
+    table = FakeTable()
+    repo = DynamoDBActorBaselineRepository(table)
+    for baseline in build_baselines([record("ListBuckets"), record("ListBuckets")]).values():
+        repo.put_baseline(baseline)
+    tool = CheckActorBaselineTool(repo)
+    result = tool.execute({"actor": "ops-admin", "region": "us-east-2",
+                           "event_name": "ModifySnapshotAttribute"}, context=None)
+    assert result.data["region_is_known"] is True
+    assert result.data["action_is_typical"] is False
+    assert result.data["action_count_in_baseline"] == 0
+    assert "never seen in baseline" in result.summary
+
+
+def test_check_actor_baseline_absent_actor_is_a_signal():
+    tool = CheckActorBaselineTool(DynamoDBActorBaselineRepository(FakeTable()))
+    result = tool.execute({"actor": "ghost"}, context=None)
+    assert result.data["baseline_found"] is False
+    assert "never seen" in result.summary
 
 
 class FakeResource:

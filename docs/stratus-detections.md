@@ -118,7 +118,7 @@ data/eval/<timestamp>.json            per-alert evaluation results + scores
 
 ## Tests
 
-`cd backend && ..\.venv\Scripts\python.exe -m pytest` — currently **381 passing**. New coverage:
+`cd backend && ..\.venv\Scripts\python.exe -m pytest` — currently **383 passing**. New coverage:
 `test_detections.py` (catalog + template sync), `test_baselines.py` (builder, repo, runtime,
 check_actor_baseline), `test_pipeline_scripts.py` (offline capture->alert->score, scrubbing,
 timezone split).
@@ -127,21 +127,29 @@ timezone split).
 
 Done and committed:
 - `.gitignore`, dev deps.
-- Detection catalog with MITRE tags + alert `detection` field (code).
+- **Detection catalog: 11 MITRE-tagged rules** covering all 8 techniques' real captured events
+  (StopLogging; CreateAccessKey/CreateUser/AttachUserPolicy/CreateLoginProfile;
+  GetParameters/DescribeParameters; GetSecretValue/ListSecrets; PutBucketPolicy;
+  ModifySnapshotAttribute), kept in sync with `template.yaml` by the test. Alert `detection` field.
 - Baselines table, `DynamoDBActorBaselineRepository`, builder, `build_dynamodb_runtime` wiring.
-- All five scripts (`run_stratus`, `attacker_role`, `benign_activity`, `replay`, `load_baselines`,
+- **Richer baselines:** `build_baselines` also records per-action counts, regions, and
+  days_observed; `check_actor_baseline` takes a `region`, flags unknown region/IP, reports how
+  often the actor normally does an action, surfaces recency/volume, and treats a missing baseline
+  as its own signal.
+- All scripts (`run_stratus`, `attacker_role`, `benign_activity`, `replay`, `load_baselines`,
   `evaluate`) and `build_evaluation_runtime`.
 
-Pilot verified: `cloudtrail-stop` captured, labeled (StopLogging), replayed to an AC-DE-001 alert
-with the label kept separate, cleaned up (no leftover resources).
+Verified: all 8 techniques captured in the sandbox; relabel splits the real attack action from
+warmup/SDK-preflight noise; dry-run replay turns the 39 attack events into 39 correctly-ruled,
+scrubbed alerts with labels kept separate.
+
+Sandbox SCP notes (account 281466185607): denies `iam:CreateLoginProfile` (so that technique's
+detonation is logged as AccessDenied) and `iam:DeleteLoginProfile` (so `stratus cleanup` of the
+IAM-user techniques fails -- delete those users via the IAM API and remove the technique's
+`~/.stratus-red-team/<technique>` state dir); also denies us-west-2.
 
 Open:
-- **Detection catalog still holds only 2 rules** (StopLogging, CreateAccessKey). It must be widened
-  to the real event names captured from the other techniques (next step), each with a MITRE
-  tactic/technique and severity, keeping `template.yaml`'s EventBridge rule in sync (the test
-  enforces this).
-- Capturing the remaining 7 techniques.
-- A few days of benign `run`s before baselines are meaningful.
-- Running the full replay + evaluate on real data to produce the final scores.
+- A few days of benign `run`s before baselines are meaningful, then `load_baselines`.
+- Running the full replay + evaluate on real data to produce the final TPR/FPR scores.
 
 Nothing here is merged to `main`, and nothing is pushed.

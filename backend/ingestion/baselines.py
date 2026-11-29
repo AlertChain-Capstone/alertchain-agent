@@ -40,14 +40,15 @@ def build_baselines(records: Iterable[dict[str, Any]]) -> dict[str, dict[str, An
         except ValueError:
             continue
         entry = acc.setdefault(actor, {
-            "ips": set(), "actions": set(), "regions": set(), "sources": set(),
-            "count": 0, "first": None, "last": None,
+            "ips": set(), "actions": set(), "action_counts": {}, "regions": set(),
+            "sources": set(), "count": 0, "first": None, "last": None,
         })
         entry["count"] += 1
         if ip := record.get("sourceIPAddress"):
             entry["ips"].add(str(ip))
         if name := record.get("eventName"):
             entry["actions"].add(str(name))
+            entry["action_counts"][str(name)] = entry["action_counts"].get(str(name), 0) + 1
         if region := record.get("awsRegion"):
             entry["regions"].add(str(region))
         if source := record.get("eventSource"):
@@ -56,14 +57,21 @@ def build_baselines(records: Iterable[dict[str, Any]]) -> dict[str, dict[str, An
             entry["first"] = when if entry["first"] is None else min(entry["first"], when)
             entry["last"] = when if entry["last"] is None else max(entry["last"], when)
 
+    def days_observed(e: dict[str, Any]) -> int:
+        if e["first"] is None or e["last"] is None:
+            return 0
+        return max(1, (e["last"] - e["first"]).days + 1)
+
     return {
         actor: {
             "actor": actor,
             "known_ips": sorted(e["ips"]),
             "typical_actions": sorted(e["actions"]),
+            "action_counts": dict(sorted(e["action_counts"].items())),
             "regions": sorted(e["regions"]),
             "event_sources": sorted(e["sources"]),
             "event_count": e["count"],
+            "days_observed": days_observed(e),
             "first_seen": _iso(e["first"]) if e["first"] else None,
             "last_seen": _iso(e["last"]) if e["last"] else None,
         }
