@@ -1,6 +1,6 @@
-# Genuine CloudTrail ingestion — pending review
+# Genuine CloudTrail ingestion verification plan
 
-The [synthetic test](aws-synthetic-ingestion-2026-11-30.md) passed. Genuine SSM capture, delivery through the deployed CloudTrail rule, and retrieval of that real event are pending. Preparation used read-only AWS inventory calls; the verifier has run only with offline test doubles.
+The live run passed after the [synthetic test](aws-synthetic-ingestion-2026-11-30.md). A genuine SSM event reached the deployed EventBridge rule, Lambda persisted the alert, and signed requests retrieved both detail and raw data. Archival of this particular probe in S3 remains unverified. Cleanup restored the rule to `ENABLED` and stopped logging on the dedicated trail while preserving the resources, logs and alert. The baseline and procedure below describe the original test window. See the [results report](aws-genuine-cloudtrail-results-2026-11-30.md) for the tested revisions and evidence.
 
 ## Observed baseline, November 30, 2026
 
