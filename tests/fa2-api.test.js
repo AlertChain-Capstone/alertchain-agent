@@ -153,7 +153,7 @@ test('API investigations map onto the FA2 screen model', () => {
   assert.equal(inv.trace[1].failed, true)
   assert.match(inv.trace[1].result, /unknown tool 'delete_user'/)
   assert.deepEqual(inv.trace[1].evidence, [])
-  assert.equal(inv.maxSteps, 6)
+  assert.equal(inv.maxSteps, 10)
   assert.equal(inv.trace[2].decision, 'Write the verdict')
   assert.equal(inv.trace[2].why, 'Evidence is consistent.')
   const noThinking = { ...COMPLETED, steps: [{ ...COMPLETED.steps[2], thought: '{"summary": "x"}' }] }

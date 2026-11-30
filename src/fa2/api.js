@@ -8,7 +8,7 @@ const viteEnv = import.meta.env ?? {}
 
 export const POLL_INTERVAL_MS = 2000
 // Matches StepLimiter's DEFAULT_MAX_STEPS in backend/agent/step_limiter.py.
-export const LIVE_MAX_STEPS = 6
+export const LIVE_MAX_STEPS = 10
 const MAX_POLL_FAILURES = 3
 
 // FA1 accepts VITE_API_URL or VITE_API_BASE_URL; FA2 must agree, or the Investigate

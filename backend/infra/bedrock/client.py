@@ -95,7 +95,10 @@ class BedrockClient:
                 endpoint_url=endpoint_url,
                 **credentials,
                 config=Config(
-                    retries={"max_attempts": 3, "mode": "adaptive"},
+                    # Adaptive backoff with more attempts: sandbox Bedrock on-demand rate
+                    # limits throttle easily (more so for Claude Haiku than Nova), and a
+                    # throttled investigation step should retry, not fail the run.
+                    retries={"max_attempts": 8, "mode": "adaptive"},
                     read_timeout=self.settings.read_timeout_seconds,
                 ),
             )
