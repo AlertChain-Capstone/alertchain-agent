@@ -24,21 +24,21 @@ from pathlib import Path
 from _common import add_aws_arguments, aws_session
 
 USER = "alertchain-bedrock-local"
-POLICY = "bedrock-invoke-nova-micro"
+POLICY = "bedrock-invoke"
 ENV_FILE = Path.home() / ".alertchain" / "bedrock-local.env"
 
 
 def policy_doc() -> str:
+    # Scoped to model invocation only (no other Bedrock admin), across inference profiles and
+    # foundation models, so any model the app is pointed at works (Nova, Claude Haiku, ...).
     return json.dumps({
         "Version": "2012-10-17",
         "Statement": [{
             "Effect": "Allow",
             "Action": ["bedrock:InvokeModel", "bedrock:InvokeModelWithResponseStream"],
             "Resource": [
-                "arn:aws:bedrock:*:*:inference-profile/us.amazon.nova-micro-v1:0",
-                "arn:aws:bedrock:us-east-1::foundation-model/amazon.nova-micro-v1:0",
-                "arn:aws:bedrock:us-east-2::foundation-model/amazon.nova-micro-v1:0",
-                "arn:aws:bedrock:us-west-2::foundation-model/amazon.nova-micro-v1:0",
+                "arn:aws:bedrock:*:*:inference-profile/*",
+                "arn:aws:bedrock:*::foundation-model/*",
             ],
         }],
     })
