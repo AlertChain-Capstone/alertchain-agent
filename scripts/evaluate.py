@@ -1,12 +1,12 @@
 """Run every replayed alert through the agent and score it against the ground-truth labels.
 
-    python scripts/evaluate.py --expected-account 281466185607                      # Floci alerts
-    python scripts/evaluate.py --expected-account 281466185607 --endpoint-url ""   # AWS tables
-    python scripts/evaluate.py --expected-account 281466185607 --limit 5
+    python scripts/evaluate.py --expected-account ACCOUNT_ID                      # Floci alerts
+    python scripts/evaluate.py --expected-account ACCOUNT_ID --endpoint-url ""   # AWS tables
+    python scripts/evaluate.py --expected-account ACCOUNT_ID --limit 5
 
 Verdict: the agent's prompt says to call create_incident only for likely malicious activity,
 so "incident created" is the MALICIOUS verdict and "no incident" is BENIGN. Escalations
-(NEEDS_HUMAN_REVIEW) and failures are counted separately and also scored as "flagged".
+(NEEDS_HUMAN_REVIEW) also count as flagged. Execution failures alone do not earn detection credit.
 
 Reports true-positive rate (attacks caught) and false-positive rate (benign flagged)
 separately, then per MITRE tactic. Investigations and incidents from this run are kept in
@@ -70,7 +70,7 @@ def score(results: list[dict]) -> dict[str, Any]:
     report: dict[str, Any] = {}
     for rule in ("incident", "flagged"):
         def positive(r):
-            return r["incident_created"] or (rule == "flagged" and r["status"] != "COMPLETED")
+            return r["incident_created"] or (rule == "flagged" and r["status"] == InvestigationStatus.NEEDS_HUMAN_REVIEW.value)
         mal = [r for r in results if r["label"] == "malicious"]
         ben = [r for r in results if r["label"] == "benign"]
         tp, fp = sum(map(positive, mal)), sum(map(positive, ben))
@@ -95,7 +95,7 @@ def print_report(report: dict, results: list[dict], truth: list[dict]) -> None:
         statuses[r["status"]] += 1
     print(f"\nInvestigated {len(results)} alerts: " + ", ".join(f"{k} {v}" for k, v in sorted(statuses.items())))
     for rule, title in (("incident", "Verdict = incident created"),
-                        ("flagged", "Verdict = incident created OR escalated/failed")):
+                        ("flagged", "Verdict = incident created OR escalated for human review")):
         s = report[rule]
         print(f"\n{title}")
         print(f"  True-positive rate  (attacks caught):  {rate(s['tp'], s['malicious'])}")

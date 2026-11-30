@@ -2,7 +2,7 @@
 
     python scripts/replay.py --dry-run                    # show what would happen
     python scripts/replay.py                              # local Floci DynamoDB
-    python scripts/replay.py --endpoint-url "" --expected-account 281466185607   # real AWS
+    python scripts/replay.py --endpoint-url "" --expected-account ACCOUNT_ID   # real AWS
 
 Attack events: records listed in data/stratus/<technique>.label.json `attack_event_ids`.
 Benign events: every record in data/benign/*.json.
@@ -35,7 +35,7 @@ from ingestion import CloudTrailNormalizer
 from ingestion.capture import load_records, to_eventbridge_event
 
 NEUTRAL_USER_AGENT = "aws-cli/2.22.0 md/awscrt#0.23.4 ua/2.1 os/linux#6.1 md/arch#x86_64 lang/python#3.12.6"
-MARKER = re.compile(r"stratus[-_]red[-_]team", re.IGNORECASE)
+MARKER = re.compile(r"stratus[-_ ]?red[-_ ]?team|alertchain[-_]benign", re.IGNORECASE)
 UA_MARKERS = re.compile(r"\s*(stratus[-_]red[-_]team[^\s]*|alertchain-benign[^\s]*)", re.IGNORECASE)
 NEVER_SCRUB = {"eventID", "requestID", "eventTime", "recipientAccountId", "sharedEventID"}
 
@@ -47,8 +47,17 @@ def scrub_strings(value: Any, path: str, changes: list[str]) -> Any:
             changes.append(path)
         return new
     if isinstance(value, dict):
-        return {k: (v if k in NEVER_SCRUB else scrub_strings(v, f"{path}.{k}", changes))
-                for k, v in value.items()}
+        result = {}
+        for key, item in value.items():
+            clean_key = MARKER.sub("svc", key)
+            if clean_key in result:
+                raise ValueError(f"marker removal would merge fields at {path}")
+            if clean_key != key:
+                changes.append(f"{path}.{key}")
+            if key in NEVER_SCRUB and isinstance(item, str) and MARKER.search(item):
+                raise ValueError(f"label marker in protected field {key}")
+            result[clean_key] = scrub_strings(item, f"{path}.{key}", changes)
+        return result
     if isinstance(value, list):
         return [scrub_strings(v, f"{path}[{i}]", changes) for i, v in enumerate(value)]
     return value
@@ -57,14 +66,18 @@ def scrub_strings(value: Any, path: str, changes: list[str]) -> Any:
 def scrub(rec: dict[str, Any], ua_mode: str = "neutral") -> tuple[dict[str, Any], list[str]]:
     """Return a copy with label-revealing content removed, and the list of changed fields."""
     changes: list[str] = []
-    out = copy.deepcopy(rec)
+    # Replay metadata belongs to the separate answer key, even for annotated input.
+    annotations = {"label", "ground_truth", "attack_event_ids", "benign_twin_of", "technique",
+                   "mitre_tactics", "mitre_technique_ids", "source_file", "detected", "rule_tactic"}
+    out = {k: copy.deepcopy(v) for k, v in rec.items() if k not in annotations}
+    changes.extend(sorted(annotations.intersection(rec)))
     ua = out.get("userAgent")
     if isinstance(ua, str):
         if ua_mode == "neutral" and "amazonaws.com" not in ua and ua != "AWS Internal":
             # Calls made by AWS services on our behalf keep their service user agent.
             out["userAgent"] = NEUTRAL_USER_AGENT
         else:
-            out["userAgent"] = UA_MARKERS.sub("", ua).strip() or NEUTRAL_USER_AGENT
+            out["userAgent"] = MARKER.sub("svc", UA_MARKERS.sub("", ua)).strip() or NEUTRAL_USER_AGENT
         if out["userAgent"] != ua:
             changes.append("userAgent")
     rest = {k: v for k, v in out.items() if k != "userAgent"}
@@ -118,9 +131,9 @@ def replay(rows, normalizer: CloudTrailNormalizer, store, ua_mode: str) -> tuple
     truth: list[dict] = []
     stats: Counter = Counter()
     for rec, gt in rows:
-        clean, changes = scrub(rec, ua_mode)
         key = gt["label"]
         try:
+            clean, changes = scrub(rec, ua_mode)
             alert = normalizer.normalize(to_eventbridge_event(clean))
         except ValueError as exc:
             # A malformed selected event (e.g. a denied call with no requestParameters) should

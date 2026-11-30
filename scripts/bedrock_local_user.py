@@ -1,8 +1,8 @@
 """Create (or delete) a dedicated IAM user with a long-lived access key scoped to ONLY
 bedrock:InvokeModel on Nova Micro, for local Floci runs where the Lambda can't assume a role.
 
-    python scripts/bedrock_local_user.py create --expected-account 281466185607
-    python scripts/bedrock_local_user.py delete --expected-account 281466185607
+    python scripts/bedrock_local_user.py create --expected-account ACCOUNT_ID
+    python scripts/bedrock_local_user.py delete --expected-account ACCOUNT_ID
 
 Why: on real AWS the backend Lambda uses its execution role for Bedrock (no creds). Floci only
 emulates AWS, so the local Lambda must be handed real credentials. `aws login` tokens expire

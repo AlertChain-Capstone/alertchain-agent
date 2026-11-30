@@ -1,8 +1,8 @@
 """Create (or delete) a dedicated identity for Stratus detonations, kept separate from the
 benign/usual identity so attack activity never lands in the benign baseline.
 
-    python scripts/attacker_role.py create --expected-account 281466185607
-    python scripts/attacker_role.py delete --expected-account 281466185607
+    python scripts/attacker_role.py create --expected-account ACCOUNT_ID
+    python scripts/attacker_role.py delete --expected-account ACCOUNT_ID
 
 The role is given a NEUTRAL name on purpose: the agent sees the caller ARN in every CloudTrail
 event, so a name like "attacker" would leak the ground-truth label. Its real purpose is recorded

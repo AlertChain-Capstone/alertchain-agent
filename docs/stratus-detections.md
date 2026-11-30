@@ -39,7 +39,7 @@ false alarms, broken down by MITRE tactic._ GuardDuty is out of scope.
 
 ## Account & identities
 
-- Sandbox AWS account **281466185607** (AWS Skill Builder), region **us-east-2**, reached via the
+- AWS Skill Builder sandbox (examples use the placeholder `ACCOUNT_ID`), region **us-east-2**, reached via the
   `alertchain` CLI profile (`aws login --profile alertchain`). It is governed by an Organisation
   SCP that, e.g., denies us-west-2 — some techniques may be partly blocked; denied calls are still
   captured (they carry `errorCode`) and kept as attack samples.
@@ -81,16 +81,16 @@ technique IDs in the detection catalog are **our** mapping; labels note this in 
 ```powershell
 # 0. one-time: local test deps, and the attacker role
 .\.venv\Scripts\python.exe -m pip install -r backend/requirements-dev.txt
-python scripts/attacker_role.py create --expected-account 281466185607
+python scripts/attacker_role.py create --expected-account ACCOUNT_ID
 
 # 1. capture attacks (prompts for the account id; ~5-12 min each)
-python scripts/run_stratus.py --expected-account 281466185607 \
-    --assume-role arn:aws:iam::281466185607:role/data-pipeline-role
+python scripts/run_stratus.py --expected-account ACCOUNT_ID \
+    --assume-role arn:aws:iam::ACCOUNT_ID:role/data-pipeline-role
 
 # 2. benign activity: run daily for a few days, then collect
-python scripts/benign_activity.py setup   --expected-account 281466185607
-python scripts/benign_activity.py run      --expected-account 281466185607   # repeat
-python scripts/benign_activity.py collect  --expected-account 281466185607   # 15+ min later
+python scripts/benign_activity.py setup   --expected-account ACCOUNT_ID
+python scripts/benign_activity.py run      --expected-account ACCOUNT_ID   # repeat
+python scripts/benign_activity.py collect  --expected-account ACCOUNT_ID   # 15+ min later
 
 # 3. replay captures into alerts (local Floci DynamoDB by default)
 python scripts/replay.py
@@ -99,7 +99,7 @@ python scripts/replay.py
 python scripts/load_baselines.py
 
 # 5. score the agent
-python scripts/evaluate.py --expected-account 281466185607
+python scripts/evaluate.py --expected-account ACCOUNT_ID
 ```
 
 Add `--endpoint-url ""` (with `--expected-account`) to any of 3-5 to target the deployed AWS
@@ -143,14 +143,14 @@ Verified: all 8 techniques captured in the sandbox; relabel splits the real atta
 warmup/SDK-preflight noise; dry-run replay turns the 39 attack events into 39 correctly-ruled,
 scrubbed alerts with labels kept separate.
 
-Sandbox SCP notes (account 281466185607): denies `iam:CreateLoginProfile` (so that technique's
+Sandbox SCP notes: denies `iam:CreateLoginProfile` (so that technique's
 detonation is logged as AccessDenied) and `iam:DeleteLoginProfile` (so `stratus cleanup` of the
 IAM-user techniques fails -- delete those users via the IAM API and remove the technique's
 `~/.stratus-red-team/<technique>` state dir); also denies us-west-2.
 
 ## End-to-end results (2026-11-29, 43 alerts: 39 attack + 4 benign twins)
 
-Non-deterministic (LLM); indicative, not fixed. Strict verdict = agent opened an incident;
+These are historical results reported by the PR author. The local integration review used synthetic fixtures. The original evaluator also counted failed runs as flagged. Strict verdict = agent opened an incident;
 flagged = incident OR escalated-to-human (NEEDS_HUMAN_REVIEW).
 
 | Model | Strict TPR | Strict FPR | Flagged TPR | Flagged FPR |
@@ -166,7 +166,7 @@ in/out — verify current Bedrock Haiku pricing). Model id `us.anthropic.claude-
 
 **Finding:** the model was the bottleneck. Nova (even Pro) mostly escalates to human review
 instead of opening an incident (partly its content filter), so strict recall stays low.
-**Claude Haiku 4.5 catches 90% of attacks at 0% false positives** — a clean, large jump, with
+**This run opened incidents on 35 of 39 selected malicious alerts and zero of four benign twins** — a clean, large jump, with
 rich reports and populated attack chains (see scripts/demo.py). The attacker has no baseline by
 design, so `check_actor_baseline` correctly returns "never seen"; benign twins were never turned
 into incidents (0% strict FPR). Many Haiku runs still end NEEDS_HUMAN_REVIEW after creating the

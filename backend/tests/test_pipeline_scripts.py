@@ -227,3 +227,17 @@ def test_stratus_show_parsing_and_detonation_filter():
     assert run_stratus.is_detonation(hit, ROLE_ARN)
     assert not run_stratus.is_detonation(hit | {"userAgent": "aws-cli"}, ROLE_ARN)
     assert not run_stratus.is_detonation(hit, ROLE_ARN + "-other")
+
+def test_replay_scrubs_markers_in_nested_tag_names_and_values():
+    record = {"label": "malicious", "mitre_tactics": ["hidden"],
+              "requestParameters": {"tags": {"StratusRedTeam": "alertchain-benign"}}}
+    clean, _ = replay.scrub(record)
+    assert clean == {"requestParameters": {"tags": {"svc": "svc"}}}
+    assert "StratusRedTeam" in record["requestParameters"]["tags"]
+
+def test_evaluation_failure_alone_does_not_count_as_detection():
+    rows = [{"label": "malicious", "incident_created": False, "status": status}
+            for status in ("FAILED", "NEEDS_HUMAN_REVIEW")]
+    report = evaluate.score(rows)
+    assert report["flagged"]["tp"] == 1
+    assert report["incident"]["tp"] == 0

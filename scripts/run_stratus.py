@@ -1,8 +1,8 @@
 """Detonate Stratus Red Team techniques in the sandbox and capture their real CloudTrail events.
 
-    python scripts/run_stratus.py --expected-account 281466185607
-    python scripts/run_stratus.py --expected-account 281466185607 --only aws.defense-evasion.cloudtrail-stop
-    python scripts/run_stratus.py --expected-account 281466185607 --cleanup-only
+    python scripts/run_stratus.py --expected-account ACCOUNT_ID
+    python scripts/run_stratus.py --expected-account ACCOUNT_ID --only aws.defense-evasion.cloudtrail-stop
+    python scripts/run_stratus.py --expected-account ACCOUNT_ID --cleanup-only
 
 For each technique: `stratus show` -> warmup -> detonate -> wait for CloudTrail ->
 `lookup-events` for the detonation window -> save data/stratus/<technique>.json and
