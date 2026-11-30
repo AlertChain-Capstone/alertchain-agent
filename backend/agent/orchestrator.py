@@ -26,7 +26,7 @@ from infra.bedrock import LLMGatewayError, ModelTurn, ToolDefinition, ToolUse
 from .conclusion_parser import ConclusionParseError, parse_conclusion
 from .conclusion_tool import CONCLUSION_TOOL, SUBMIT_CONCLUSION, conclusion_from_tool_input
 from .prompts import REPAIR_PROMPT, SYSTEM_PROMPT, initial_user_message
-from .registry import ToolRegistry, UnknownToolError
+from .registry import ToolRegistry, UnknownToolError, validate_input
 from .step_limiter import StepLimiter
 from .tools import ToolContext, ToolInputError
 
@@ -100,7 +100,7 @@ class AgentOrchestrator:
                 self._investigations.save(inv)  # persist progress after every step
                 continue
 
-            self._finish(inv, turn, messages)
+            self._finish(inv, turn, messages, limiter)
             break
 
         self._investigations.save(inv)
@@ -156,24 +156,24 @@ class AgentOrchestrator:
         }
 
     def _finish_structured(self, inv: Investigation, turn: ModelTurn, tool_use: ToolUse) -> None:
-        """Complete from a validated submit_conclusion tool call. Bedrock does not enforce
-        minItems, so the model sometimes omits the top-level citations even though it gathered
-        evidence; fall back to the attack-chain citations, then to all evidence actually
-        collected, so a well-evidenced verdict is not thrown away. Escalates only if the model
-        cites an unknown id or truly gathered nothing."""
+        """Accept only citations explicitly supplied in the verdict or its stages."""
         self._add_step(inv, turn, tool_use, {"conclusion": tool_use.input})
         known_ids = {e.id for e in self._evidence.list_for_investigation(inv.id)}
         data = dict(tool_use.input)
-        if not (data.get("evidence_ids") or []):
-            from_chain = [eid for stage in (data.get("attack_chain") or [])
-                          for eid in (stage.get("evidence_ids") or [])]
-            data["evidence_ids"] = list(dict.fromkeys(from_chain)) or sorted(known_ids)
         try:
+            if not data.get("evidence_ids"):
+                data["evidence_ids"] = [eid for stage in data.get("attack_chain") or []
+                                        for eid in stage["evidence_ids"]]
+            validate_input(CONCLUSION_TOOL.input_schema, data)
+            stage_schema = CONCLUSION_TOOL.input_schema["properties"]["attack_chain"]["items"]
+            for stage in data.get("attack_chain", []):
+                validate_input(stage_schema, stage)
             inv.complete(conclusion_from_tool_input(data), known_ids)
         except (KeyError, TypeError, ValueError, DomainError) as exc:
             inv.escalate(f"final answer rejected: {exc}")
 
-    def _finish(self, inv: Investigation, turn: ModelTurn, messages: list[dict[str, Any]]) -> None:
+    def _finish(self, inv: Investigation, turn: ModelTurn, messages: list[dict[str, Any]],
+                limiter: StepLimiter) -> None:
         self._add_step(inv, turn, None, None)
         if turn.stop_reason in _UNUSABLE_STOP_REASONS:
             inv.escalate(f"model stopped with {turn.stop_reason}")
@@ -184,6 +184,10 @@ class AgentOrchestrator:
             return
         except (ConclusionParseError, DomainError) as exc:
             first_error = str(exc)  # bind before the except block clears the name
+        if reason := limiter.limit_reason():
+            inv.escalate(reason)
+            return
+        limiter.record_step()
         # One self-repair attempt: ask the model to re-emit a corrected JSON conclusion.
         try:
             repaired = self._repair(messages, turn, first_error)

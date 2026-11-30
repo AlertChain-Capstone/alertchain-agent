@@ -191,9 +191,20 @@ def test_submit_conclusion_tool_completes_with_attack_chain():
     assert inv.conclusion.severity.value == "HIGH"
 
 
-def test_submit_conclusion_without_citations_falls_back_to_gathered_evidence():
-    # Bedrock does not enforce minItems, so the model may omit evidence_ids; the gathered
-    # evidence (EV1 from get_related_events) is used so a well-evidenced verdict is not lost.
+def test_missing_top_level_citations_inherit_only_ids_cited_by_stages():
+    runtime = FakeBedrockRuntime([
+        tool_use_response("get_related_events", {"alert_id": "A-1"}),
+        tool_use_response("check_actor_baseline", {"actor": "alice.dev"}),
+        tool_use_response("submit_conclusion", {
+            "summary": "Reviewed actor history", "severity": "LOW", "confidence": "MEDIUM",
+            "attack_chain": [{"description": "Actor baseline checked", "evidence_ids": [EV2]}]}),
+    ])
+    inv = make_harness(runtime).run()
+    assert inv.status is InvestigationStatus.COMPLETED
+    assert inv.conclusion.evidence_ids == (EV2,)
+
+
+def test_uncited_structured_verdict_escalates_even_after_collecting_evidence():
     runtime = FakeBedrockRuntime([
         tool_use_response("get_related_events", {"alert_id": "A-1"}),
         tool_use_response("submit_conclusion", {
@@ -203,8 +214,8 @@ def test_submit_conclusion_without_citations_falls_back_to_gathered_evidence():
     ])
     inv = make_harness(runtime).run()
 
-    assert inv.status is InvestigationStatus.COMPLETED
-    assert inv.conclusion.evidence_ids == (EV1,)
+    assert inv.status is InvestigationStatus.NEEDS_HUMAN_REVIEW
+    assert inv.conclusion is None
 
 
 def test_submit_conclusion_citing_unknown_evidence_escalates():
@@ -218,6 +229,23 @@ def test_submit_conclusion_citing_unknown_evidence_escalates():
 
     assert inv.status is InvestigationStatus.NEEDS_HUMAN_REVIEW
     assert "INV-1-ev-99" in inv.status_reason
+
+
+def test_structured_conclusion_rejects_object_in_place_of_summary():
+    runtime = FakeBedrockRuntime([
+        tool_use_response("get_related_events", {"alert_id": "A-1"}),
+        tool_use_response("submit_conclusion", {
+            "summary": {"invalid": True}, "severity": "HIGH", "confidence": "LOW",
+            "evidence_ids": [EV1]}),
+    ])
+    assert make_harness(runtime).run().status is InvestigationStatus.NEEDS_HUMAN_REVIEW
+
+
+def test_malformed_answer_at_step_limit_cannot_request_repair():
+    runtime = FakeBedrockRuntime([final_response("invalid")])
+    inv = make_harness(runtime, limiter_factory=lambda: StepLimiter(max_steps=1)).run()
+    assert inv.status is InvestigationStatus.NEEDS_HUMAN_REVIEW
+    assert len(runtime.requests) == 1
 
 
 def test_malformed_final_answer_is_repaired_then_completes():
