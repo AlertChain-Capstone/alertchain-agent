@@ -112,6 +112,47 @@ function stepToTrace(step, apiInv) {
   }
 }
 
+function hhmm(iso) {
+  const d = new Date(iso)
+  return Number.isNaN(d.getTime()) ? '' : d.toISOString().slice(11, 16)
+}
+
+function ymd(iso) {
+  const d = new Date(iso)
+  return Number.isNaN(d.getTime()) ? '' : d.toISOString().slice(0, 10)
+}
+
+// Build the attack-chain graph from the events the agent actually linked: the alert and the
+// related events it pulled with get_related_events, each a node tagged with its MITRE technique.
+function buildChain(apiInv) {
+  const step = apiInv.steps.find((s) => s.toolName === 'get_related_events')
+  const data = step?.toolOutput?.data
+  if (!data?.alert) return { window: '', nodes: [], edges: [] }
+  const events = [data.alert, ...(data.related_events ?? [])]
+  const seen = new Set()
+  const unique = events
+    .filter((e) => e && e.alertId && !seen.has(e.alertId) && seen.add(e.alertId))
+    .sort((a, b) => String(a.eventTime ?? '').localeCompare(String(b.eventTime ?? '')))
+  if (!unique.length) return { window: '', nodes: [], edges: [] }
+  const nodes = unique.map((e) => ({
+    id: e.alertId,
+    alertId: e.alertId,
+    time: hhmm(e.eventTime),
+    date: ymd(e.eventTime),
+    event: e.eventName ?? 'event',
+    principal: e.principal ?? '—',
+    resource: e.resource ?? '—',
+    technique: e.detection ? `${e.detection.technique_id} ${e.detection.technique}` : null,
+    why: e.alertId === apiInv.alertId
+      ? 'The alert under investigation.'
+      : `Same actor (${e.principal ?? 'unknown'}) as the alert, ${e.detection?.tactic ?? 'related activity'}.`,
+    evidence: step?.toolOutput?.evidence_id ?? null,
+    traceStep: step?.stepNo ?? null,
+  }))
+  const edges = nodes.slice(1).map((n, i) => [nodes[i].id, n.id])
+  return { window: `${nodes[0].time} → ${nodes.at(-1).time} UTC, ${nodes[0].date}`, nodes, edges }
+}
+
 // Maps a GET /investigations/{id} response onto the investigation shape the FA2 screens
 // render. `previous` keeps UI-only state (ticks, notices) across polls.
 export function fromApiInvestigation(apiInv, previous = {}) {
@@ -135,7 +176,7 @@ export function fromApiInvestigation(apiInv, previous = {}) {
     trace,
     evidence: apiInv.evidence.map((ev) => ({ id: ev.id, alertId: null, text: ev.summary, source: ev.source })),
     conclusion: apiInv.conclusion,
-    chain: { window: '', nodes: [], edges: [] },
+    chain: buildChain(apiInv),
   }
 }
 

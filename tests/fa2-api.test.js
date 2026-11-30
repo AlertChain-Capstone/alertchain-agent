@@ -175,3 +175,26 @@ test('the investigation links to the incident saved by its own successful tool c
   assert.equal(result([{ toolName: 'create_incident', toolOutput: { error: 'missing evidence' } }]), null)
   assert.equal(result([recorded(RUNNING.investigationId)]), 'INC-529A')
 })
+
+test('attack-chain graph is built from the alert and related events it linked', () => {
+  const ev = (id, name, tech) => ({
+    alertId: id, eventName: name, principal: 'data-pipeline-role', resource: `res-${id}`,
+    eventTime: '2026-11-29T17:11:00Z',
+    detection: { technique_id: tech, technique: 'Some Technique', tactic: 'Persistence' },
+  })
+  const apiInv = {
+    investigationId: 'INV-chain', alertId: 'a1', status: 'COMPLETED', statusReason: null,
+    conclusion: null, evidence: [],
+    steps: [{ stepNo: 1, toolName: 'get_related_events', toolInput: { alert_id: 'a1' },
+      toolOutput: { evidence_id: 'INV-chain-ev-1', summary: 's', data: {
+        alert: ev('a1', 'CreateUser', 'T1136.003'),
+        related_events: [ev('a2', 'AttachUserPolicy', 'T1098.003'), ev('a1', 'CreateUser', 'T1136.003')],
+      } }, timestamp: '2026-11-29T17:12:00Z' }],
+  }
+  const { chain } = fromApiInvestigation(apiInv)
+  assert.equal(chain.nodes.length, 2)  // a1 deduped
+  assert.deepEqual(chain.nodes.map((n) => n.event), ['CreateUser', 'AttachUserPolicy'])
+  assert.equal(chain.nodes[0].technique, 'T1136.003 Some Technique')
+  assert.equal(chain.nodes[0].traceStep, 1)
+  assert.deepEqual(chain.edges, [['a1', 'a2']])
+})
