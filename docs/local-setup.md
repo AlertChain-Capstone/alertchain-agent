@@ -76,7 +76,9 @@ powershell.exe -NoProfile -File .\scripts\deploy-floci-frontend.ps1
 
 The backend deploy should end with `Health: (200, ...)`. The frontend deploy ends
 with `Live build: API ... (CORS preflight passed)`. A Vite development server using
-port 5182 is optional; the deployed website does not require it.
+port 5182 is optional. For same-origin development, set `FLOCI_API_URL` to the
+stack-specific HTTP API origin printed by the helper and `VITE_API_URL=/api`
+before starting Vite. The deployed website uses its configured API origin directly.
 
 ## 5. Try it
 
@@ -133,8 +135,7 @@ query CloudTrail, GuardDuty or IAM during an investigation. Its tools:
 
 - `get_related_events`: the alert (including its raw event) and up to 25 other alerts from the
   same principal.
-- `check_actor_baseline`: compares the actor with a "normal" baseline. No baseline data exists
-  yet, so it always reports that there is no baseline.
+- `check_actor_baseline`: compares the actor with a "normal" baseline. It reads the local baselines table by actor and reports an unknown actor when no row exists.
 - `create_incident`: opens an incident when the model judges the activity malicious.
 
 Model/Region references: [Nova Micro model card](https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-amazon-nova-micro.html)
