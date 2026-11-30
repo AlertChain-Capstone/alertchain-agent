@@ -123,7 +123,7 @@ export default function AttackChain({ inv, onViewInTrace }) {
           <>
             <h2 id="fa2-node-title">{selected.event}{selected.alertId ? ` · ${selected.alertId}` : ''}</h2>
             <dl className="fa2-node-fields">
-              <dt>Time</dt><dd>2026-10-17 {selected.time} UTC</dd>
+              <dt>Time</dt><dd>{selected.date ? `${selected.date} ` : '2026-10-17 '}{selected.time} UTC</dd>
               <dt>Principal</dt><dd>{selected.principal}</dd>
               <dt>Resource</dt><dd>{selected.resource}</dd>
               <dt>Technique</dt><dd>{selected.technique ?? <span className="fa2-warning-text">Could not be mapped – the event did not match a known MITRE ATT&amp;CK technique.</span>}</dd>

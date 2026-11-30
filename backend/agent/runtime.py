@@ -101,9 +101,11 @@ def build_dynamodb_runtime(
     launcher_factory: Callable[[Callable[[str], Any]], InvestigationLauncher] | None = None,
 ) -> AgentRuntime:
     """Real storage. `dynamodb` is a boto3 resource; table names come from the environment
-    (ALERTS_TABLE_NAME, INVESTIGATIONS_TABLE_NAME, EVIDENCE_TABLE_NAME, INCIDENTS_TABLE_NAME).
-    Actor baselines have no table yet, so that one stays empty (the tool reports no baseline)."""
+    (ALERTS_TABLE_NAME, INVESTIGATIONS_TABLE_NAME, EVIDENCE_TABLE_NAME, INCIDENTS_TABLE_NAME,
+    BASELINES_TABLE_NAME). A stack deployed before the baselines table existed has no
+    BASELINES_TABLE_NAME; it keeps an empty baseline store (the tool reports no baseline)."""
     from infra.dynamodb import (
+        DynamoDBActorBaselineRepository,
         DynamoDBEvidenceRepository,
         DynamoDBIncidentRepository,
         DynamoDBInvestigationRepository,
@@ -112,17 +114,51 @@ def build_dynamodb_runtime(
 
     names = os.environ if env is None else env
     table = lambda key: dynamodb.Table(names[key])  # noqa: E731
+    baselines: ActorBaselineRepository = (
+        DynamoDBActorBaselineRepository(table("BASELINES_TABLE_NAME"))
+        if names.get("BASELINES_TABLE_NAME")
+        else InMemoryActorBaselineRepository()
+    )
     return _assemble(
         llm,
         DynamoDBInvestigationRepository(table("INVESTIGATIONS_TABLE_NAME")),
         DynamoDBEvidenceRepository(table("EVIDENCE_TABLE_NAME")),
         DynamoDBSecurityEventRepository(table("ALERTS_TABLE_NAME")),
-        InMemoryActorBaselineRepository(),
+        baselines,
         DynamoDBIncidentRepository(table("INCIDENTS_TABLE_NAME")),
         limiter_factory,
         launcher_factory,
         env,
     )
+
+
+def build_evaluation_runtime(
+    llm: LLMGateway,
+    events: SecurityEventRepository,
+    baselines: ActorBaselineRepository,
+    limiter_factory: Callable[[], StepLimiter] = StepLimiter,
+) -> tuple[AgentRuntime, InMemoryIncidentRepository]:
+    """Real alerts and baselines, throwaway investigation/evidence/incident storage, so an
+    evaluation run never writes incidents into the shared tables. Runs are started by
+    calling runtime.orchestrator.run(...) directly; the launcher is never used."""
+    incidents = InMemoryIncidentRepository()
+
+    class _NoLauncher(InvestigationLauncher):
+        def launch(self, investigation_id: str) -> None:  # pragma: no cover - not used
+            raise RuntimeError("evaluation runs investigations synchronously")
+
+    runtime = _assemble(
+        llm,
+        InMemoryInvestigationRepository(),
+        InMemoryEvidenceRepository(),
+        events,
+        baselines,
+        incidents,
+        limiter_factory,
+        lambda run: _NoLauncher(),
+        None,
+    )
+    return runtime, incidents
 
 
 @functools.cache

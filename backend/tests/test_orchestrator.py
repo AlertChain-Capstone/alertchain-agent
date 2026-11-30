@@ -63,7 +63,9 @@ def test_tool_calls_then_final_answer_completes_with_cited_evidence():
     first, second = runtime.requests[0], runtime.requests[1]
     assert first["modelId"] == "us.amazon.nova-micro-v1:0"
     assert first["inferenceConfig"]["maxTokens"] == 600
-    assert [t["toolSpec"]["name"] for t in first["toolConfig"]["tools"]] == h.tool_names
+    # The agent is offered the registry tools plus the submit_conclusion final-answer tool.
+    assert [t["toolSpec"]["name"] for t in first["toolConfig"]["tools"]] == \
+        [*h.tool_names, "submit_conclusion"]
     tool_result = second["messages"][-1]["content"][0]["toolResult"]
     assert tool_result["toolUseId"] == "tu-1"
     assert tool_result["status"] == "success"
@@ -78,9 +80,9 @@ def test_step_limit_reached_needs_human_review():
     inv = h.run()
 
     assert inv.status is InvestigationStatus.NEEDS_HUMAN_REVIEW
-    assert "step limit of 6" in inv.status_reason
-    assert len(runtime.requests) == 6
-    assert len(inv.steps) == 6
+    assert "step limit of 10" in inv.status_reason
+    assert len(runtime.requests) == 10
+    assert len(inv.steps) == 10
     assert inv.conclusion is None
     assert h.investigations.get(INVESTIGATION_ID).status is InvestigationStatus.NEEDS_HUMAN_REVIEW
 
@@ -149,6 +151,7 @@ def test_conclusion_without_citations_needs_human_review():
     runtime = FakeBedrockRuntime([
         tool_use_response("get_related_events", {"alert_id": "A-1"}),
         final_response(conclusion_json([], attack_chain=[])),
+        final_response(conclusion_json([], attack_chain=[])),  # repair retry: still uncited
     ])
     inv = make_harness(runtime).run()
 
@@ -160,6 +163,7 @@ def test_conclusion_citing_invented_evidence_needs_human_review():
     runtime = FakeBedrockRuntime([
         tool_use_response("get_related_events", {"alert_id": "A-1"}),
         final_response(conclusion_json([EV1, "INV-1-ev-99"])),
+        final_response(conclusion_json([EV1, "INV-1-ev-99"])),  # repair retry: still invented id
     ])
     inv = make_harness(runtime).run()
 
@@ -167,8 +171,100 @@ def test_conclusion_citing_invented_evidence_needs_human_review():
     assert "INV-1-ev-99" in inv.status_reason
 
 
+def test_submit_conclusion_tool_completes_with_attack_chain():
+    runtime = FakeBedrockRuntime([
+        tool_use_response("get_related_events", {"alert_id": "A-1"}),
+        tool_use_response("submit_conclusion", {
+            "summary": "Credential compromise then persistence.",
+            "severity": "HIGH", "confidence": "HIGH",
+            "attack_chain": [
+                {"description": "Console login from new IP", "evidence_ids": [EV1]},
+                {"description": "CreateAccessKey for persistence", "evidence_ids": [EV1]},
+            ],
+            "evidence_ids": [EV1],
+        }),
+    ])
+    inv = make_harness(runtime).run()
+
+    assert inv.status is InvestigationStatus.COMPLETED
+    assert len(inv.conclusion.attack_chain.stages) == 2
+    assert inv.conclusion.severity.value == "HIGH"
+
+
+def test_missing_top_level_citations_inherit_only_ids_cited_by_stages():
+    runtime = FakeBedrockRuntime([
+        tool_use_response("get_related_events", {"alert_id": "A-1"}),
+        tool_use_response("check_actor_baseline", {"actor": "alice.dev"}),
+        tool_use_response("submit_conclusion", {
+            "summary": "Reviewed actor history", "severity": "LOW", "confidence": "MEDIUM",
+            "attack_chain": [{"description": "Actor baseline checked", "evidence_ids": [EV2]}]}),
+    ])
+    inv = make_harness(runtime).run()
+    assert inv.status is InvestigationStatus.COMPLETED
+    assert inv.conclusion.evidence_ids == (EV2,)
+
+
+def test_uncited_structured_verdict_escalates_even_after_collecting_evidence():
+    runtime = FakeBedrockRuntime([
+        tool_use_response("get_related_events", {"alert_id": "A-1"}),
+        tool_use_response("submit_conclusion", {
+            "summary": "Secret retrieval by an unbaselined role.",
+            "severity": "HIGH", "confidence": "MEDIUM",
+            "attack_chain": [], "evidence_ids": []}),
+    ])
+    inv = make_harness(runtime).run()
+
+    assert inv.status is InvestigationStatus.NEEDS_HUMAN_REVIEW
+    assert inv.conclusion is None
+
+
+def test_submit_conclusion_citing_unknown_evidence_escalates():
+    runtime = FakeBedrockRuntime([
+        tool_use_response("get_related_events", {"alert_id": "A-1"}),
+        tool_use_response("submit_conclusion", {
+            "summary": "x", "severity": "HIGH", "confidence": "LOW",
+            "attack_chain": [], "evidence_ids": [EV1, "INV-1-ev-99"]}),
+    ])
+    inv = make_harness(runtime).run()
+
+    assert inv.status is InvestigationStatus.NEEDS_HUMAN_REVIEW
+    assert "INV-1-ev-99" in inv.status_reason
+
+
+def test_structured_conclusion_rejects_object_in_place_of_summary():
+    runtime = FakeBedrockRuntime([
+        tool_use_response("get_related_events", {"alert_id": "A-1"}),
+        tool_use_response("submit_conclusion", {
+            "summary": {"invalid": True}, "severity": "HIGH", "confidence": "LOW",
+            "evidence_ids": [EV1]}),
+    ])
+    assert make_harness(runtime).run().status is InvestigationStatus.NEEDS_HUMAN_REVIEW
+
+
+def test_malformed_answer_at_step_limit_cannot_request_repair():
+    runtime = FakeBedrockRuntime([final_response("invalid")])
+    inv = make_harness(runtime, limiter_factory=lambda: StepLimiter(max_steps=1)).run()
+    assert inv.status is InvestigationStatus.NEEDS_HUMAN_REVIEW
+    assert len(runtime.requests) == 1
+
+
+def test_malformed_final_answer_is_repaired_then_completes():
+    runtime = FakeBedrockRuntime([
+        tool_use_response("get_related_events", {"alert_id": "A-1"}),
+        final_response("It is malicious, but here is prose with no JSON."),  # fails to parse
+        final_response(conclusion_json([EV1])),  # repair retry: valid, cited JSON
+    ])
+    inv = make_harness(runtime).run()
+
+    assert inv.status is InvestigationStatus.COMPLETED
+    assert inv.conclusion is not None and inv.conclusion.evidence_ids == (EV1,)
+
+
 def test_non_json_final_answer_needs_human_review():
-    runtime = FakeBedrockRuntime([final_response("Looks suspicious, please check.")])
+    runtime = FakeBedrockRuntime([
+        final_response("Looks suspicious, please check."),
+        final_response("Still just prose, no JSON."),  # repair retry: still not JSON
+    ])
     inv = make_harness(runtime).run()
 
     assert inv.status is InvestigationStatus.NEEDS_HUMAN_REVIEW
@@ -179,6 +275,7 @@ def test_invalid_tool_input_returns_error_without_evidence():
     runtime = FakeBedrockRuntime([
         tool_use_response("get_related_events", {"alertId": "A-1"}),
         final_response("not json"),
+        final_response("still not json"),  # repair retry
     ])
     h = make_harness(runtime)
     h.run()
@@ -195,6 +292,7 @@ def test_create_incident_rejects_unknown_evidence():
                           {"title": "x", "severity": "HIGH", "summary": "x",
                            "evidence_ids": ["INV-1-ev-7"]}),
         final_response("not json"),
+        final_response("still not json"),  # repair retry
     ])
     h = make_harness(runtime)
     h.run()

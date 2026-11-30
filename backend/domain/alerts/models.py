@@ -35,6 +35,10 @@ class NormalizedAlert:
     resource: str | None
     region: str
     raw_detail: dict[str, Any] | None
+    # The detection rule that raised the alert: rule_id, MITRE tactic, technique_id, technique.
+    # Describes the rule, never whether this alert is a real attack (that ground truth is
+    # kept outside the alert, in data/labels/).
+    detection: dict[str, str] | None = None
 
 
 @dataclass(frozen=True)

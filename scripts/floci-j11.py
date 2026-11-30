@@ -30,7 +30,6 @@ DEFAULT_BEDROCK_MODEL_ID = "us.amazon.nova-micro-v1:0"
 STACK = "alertchain-local"
 WEBSITE_ORIGIN = "http://alertchain-frontend-local.s3-website-us-east-2.localhost.floci.io:4566"
 REPO = Path(__file__).resolve().parents[1]
-TABLES = ("alertchain-alerts", "alertchain-investigations", "alertchain-evidence", "alertchain-incidents")
 HTTP = build_opener(ProxyHandler({}))
 
 
@@ -92,9 +91,17 @@ class Floci:
         result = self.aws("cloudformation", "list-stack-resources", "--stack-name", STACK)
         return {r["LogicalResourceId"]: r for r in result["StackResourceSummaries"]}
 
-    def snapshot(self):
+    def table_names(self, resources):
+        tables = {key: r["PhysicalResourceId"] for key, r in resources.items()
+                  if r["ResourceType"] == "AWS::DynamoDB::Table"}
+        required = {"AlertsTable", "InvestigationsTable", "EvidenceTable", "IncidentsTable"}
+        if missing := required.difference(tables):
+            raise RuntimeError(f"Missing original stack tables: {sorted(missing)}")
+        return tables.values()
+
+    def snapshot(self, resources=None):
         result = {}
-        for table in TABLES:
+        for table in self.table_names(resources if resources is not None else self.resources()):
             rows = []
             args = []
             while True:
@@ -141,7 +148,7 @@ class Floci:
         resources = self.resources()
         assert sum(r["ResourceType"] == "AWS::Lambda::Function" for r in resources.values()) == 1
         print("Stack:", stack["StackStatus"], "API:", self.api(), flush=True)
-        for table in TABLES:
+        for table in self.table_names(resources):
             data = self.aws("dynamodb", "describe-table", "--table-name", table)["Table"]
             print(table, "items", data.get("ItemCount"), "indexes",
                   [g["IndexName"] for g in data.get("GlobalSecondaryIndexes", [])], flush=True)
@@ -181,7 +188,7 @@ class Floci:
         if parsed.scheme != "http" or parsed.hostname not in ("127.0.0.1", "localhost") or parsed.path:
             raise ValueError("Use a loopback HTTP frontend origin, e.g. http://127.0.0.1:5173")
         resources_before = self.inspect()
-        before = self.snapshot()
+        before = self.snapshot(resources_before)
         self.save("tables-before.json", before)
         source = self.evidence / "build"
         source.mkdir()
@@ -233,7 +240,7 @@ class Floci:
         for key, resource in resources_before.items():
             if resource["ResourceType"] == "AWS::DynamoDB::Table":
                 assert resources_after[key]["PhysicalResourceId"] == resource["PhysicalResourceId"]
-        after = self.snapshot()
+        after = self.snapshot(resources_after)
         for table, rows in before.items():
             stored = {json.dumps(row, sort_keys=True) for row in after[table]}
             assert all(json.dumps(row, sort_keys=True) in stored for row in rows), f"Data changed: {table}"

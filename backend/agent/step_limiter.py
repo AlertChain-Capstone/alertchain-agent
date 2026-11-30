@@ -5,8 +5,10 @@ from __future__ import annotations
 import time
 from collections.abc import Callable
 
-DEFAULT_MAX_STEPS = 6
-DEFAULT_TIMEOUT_SECONDS = 90.0
+# 10 gives a thorough agent room to gather evidence (several tool calls) AND write a final
+# answer (plus one repair turn) within the Lambda's 120s budget; 6 often ran out mid-gather.
+DEFAULT_MAX_STEPS = 10
+DEFAULT_TIMEOUT_SECONDS = 110.0
 
 
 class StepLimiter:

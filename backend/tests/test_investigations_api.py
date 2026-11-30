@@ -74,7 +74,10 @@ def test_get_while_running_shows_running_without_conclusion():
 
 
 def test_escalated_run_reports_reason():
-    runtime = FakeBedrockRuntime([final_response("Looks bad, not sure.")])
+    runtime = FakeBedrockRuntime([
+        final_response("Looks bad, not sure."),
+        final_response("Still no JSON."),  # repair retry: still unusable -> escalate
+    ])
     client, _ = make_client(runtime)
 
     client.post("/investigations", json={"alertId": "A-1"})

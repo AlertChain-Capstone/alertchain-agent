@@ -1,0 +1,8 @@
+# Local test and script dependencies (not shipped in the Lambda package).
+-r requirements.txt
+boto3
+# CRT extra: boto3 needs it to read `aws login` (SSO) credentials from the shared config.
+botocore[crt]
+pytest
+httpx
+pyyaml

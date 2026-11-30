@@ -50,8 +50,12 @@ def _extract_json(text: str) -> dict[str, Any]:
         raise ConclusionParseError("final answer contains no JSON object")
     try:
         data = json.loads(candidate)
-    except json.JSONDecodeError as exc:
-        raise ConclusionParseError(f"final answer is not valid JSON: {exc}") from exc
+    except json.JSONDecodeError:
+        # Tolerate the most common LLM slip: a trailing comma before } or ].
+        try:
+            data = json.loads(re.sub(r",(\s*[}\]])", r"\1", candidate))
+        except json.JSONDecodeError as exc:
+            raise ConclusionParseError(f"final answer is not valid JSON: {exc}") from exc
     if not isinstance(data, dict):
         raise ConclusionParseError("final answer JSON must be an object")
     return data

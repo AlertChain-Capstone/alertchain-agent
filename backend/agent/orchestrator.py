@@ -24,8 +24,9 @@ from domain.investigation import (
 from infra.bedrock import LLMGatewayError, ModelTurn, ToolDefinition, ToolUse
 
 from .conclusion_parser import ConclusionParseError, parse_conclusion
-from .prompts import SYSTEM_PROMPT, initial_user_message
-from .registry import ToolRegistry, UnknownToolError
+from .conclusion_tool import CONCLUSION_TOOL, SUBMIT_CONCLUSION, conclusion_from_tool_input
+from .prompts import REPAIR_PROMPT, SYSTEM_PROMPT, initial_user_message
+from .registry import ToolRegistry, UnknownToolError, validate_input
 from .step_limiter import StepLimiter
 from .tools import ToolContext, ToolInputError
 
@@ -72,16 +73,25 @@ class AgentOrchestrator:
             {"role": "user", "content": [{"text": initial_user_message(inv.alert_id)}]}
         ]
 
+        tools = [*self._registry.tools, CONCLUSION_TOOL]
         while True:
             if reason := limiter.limit_reason():
                 inv.escalate(reason)
                 break
             try:
-                turn = self._llm.converse(SYSTEM_PROMPT, messages, self._registry.tools)
+                turn = self._llm.converse(SYSTEM_PROMPT, messages, tools)
             except LLMGatewayError as exc:
                 inv.fail(str(exc))
                 break
             limiter.record_step()
+
+            # The final verdict arrives as a submit_conclusion tool call (validated structured
+            # output), not free text -- so it can never be malformed JSON.
+            conclusion_use = next(
+                (tu for tu in turn.tool_uses if tu.name == SUBMIT_CONCLUSION), None)
+            if conclusion_use is not None:
+                self._finish_structured(inv, turn, conclusion_use)
+                break
 
             if turn.tool_uses:
                 messages.append(turn.assistant_message)
@@ -90,7 +100,7 @@ class AgentOrchestrator:
                 self._investigations.save(inv)  # persist progress after every step
                 continue
 
-            self._finish(inv, turn)
+            self._finish(inv, turn, messages, limiter)
             break
 
         self._investigations.save(inv)
@@ -145,7 +155,25 @@ class AgentOrchestrator:
             }
         }
 
-    def _finish(self, inv: Investigation, turn: ModelTurn) -> None:
+    def _finish_structured(self, inv: Investigation, turn: ModelTurn, tool_use: ToolUse) -> None:
+        """Accept only citations explicitly supplied in the verdict or its stages."""
+        self._add_step(inv, turn, tool_use, {"conclusion": tool_use.input})
+        known_ids = {e.id for e in self._evidence.list_for_investigation(inv.id)}
+        data = dict(tool_use.input)
+        try:
+            if not data.get("evidence_ids"):
+                data["evidence_ids"] = [eid for stage in data.get("attack_chain") or []
+                                        for eid in stage["evidence_ids"]]
+            validate_input(CONCLUSION_TOOL.input_schema, data)
+            stage_schema = CONCLUSION_TOOL.input_schema["properties"]["attack_chain"]["items"]
+            for stage in data.get("attack_chain", []):
+                validate_input(stage_schema, stage)
+            inv.complete(conclusion_from_tool_input(data), known_ids)
+        except (KeyError, TypeError, ValueError, DomainError) as exc:
+            inv.escalate(f"final answer rejected: {exc}")
+
+    def _finish(self, inv: Investigation, turn: ModelTurn, messages: list[dict[str, Any]],
+                limiter: StepLimiter) -> None:
         self._add_step(inv, turn, None, None)
         if turn.stop_reason in _UNUSABLE_STOP_REASONS:
             inv.escalate(f"model stopped with {turn.stop_reason}")
@@ -153,8 +181,27 @@ class AgentOrchestrator:
         known_ids = {e.id for e in self._evidence.list_for_investigation(inv.id)}
         try:
             inv.complete(parse_conclusion(turn.text), known_ids)
+            return
         except (ConclusionParseError, DomainError) as exc:
-            inv.escalate(f"final answer rejected: {exc}")
+            first_error = str(exc)  # bind before the except block clears the name
+        if reason := limiter.limit_reason():
+            inv.escalate(reason)
+            return
+        limiter.record_step()
+        # One self-repair attempt: ask the model to re-emit a corrected JSON conclusion.
+        try:
+            repaired = self._repair(messages, turn, first_error)
+            inv.complete(parse_conclusion(repaired), known_ids)
+        except (ConclusionParseError, DomainError, LLMGatewayError):
+            inv.escalate(f"final answer rejected: {first_error}")
+
+    def _repair(self, messages: list[dict[str, Any]], turn: ModelTurn, error: str) -> str:
+        """Re-ask the model for ONLY a valid, cited JSON conclusion (no tools). Returns its text."""
+        repair_messages = messages + [
+            turn.assistant_message,
+            {"role": "user", "content": [{"text": REPAIR_PROMPT.format(error=error)}]},
+        ]
+        return self._llm.converse(SYSTEM_PROMPT, repair_messages, []).text
 
     def _add_step(
         self,

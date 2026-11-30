@@ -79,7 +79,10 @@ class CheckActorBaselineTool(AgentTool):
     name = "check_actor_baseline"
     description = (
         "Compare an actor's (IAM user or role) activity with their normal baseline: known "
-        "source IPs and typical API actions."
+        "source IPs, regions, and typical API actions, plus how often the actor normally "
+        "performs an action and how long/much they have been observed (recency and volume). "
+        "A brand-new actor with no baseline, an unknown IP or region, or an action the actor "
+        "never normally performs are all signals worth weighing."
     )
     input_schema = {
         "type": "object",
@@ -87,6 +90,7 @@ class CheckActorBaselineTool(AgentTool):
             "actor": {"type": "string", "description": "IAM user or role name"},
             "source_ip": {"type": "string", "description": "IP to check against known IPs"},
             "event_name": {"type": "string", "description": "API action, e.g. CreateAccessKey"},
+            "region": {"type": "string", "description": "AWS region to check against known regions"},
         },
         "required": ["actor"],
         "additionalProperties": False,
@@ -99,8 +103,9 @@ class CheckActorBaselineTool(AgentTool):
         actor = tool_input["actor"]
         baseline = self._baselines.get_baseline(actor)
         if baseline is None:
+            # No baseline at all is itself a signal: this actor has no established normal.
             return ToolResult(
-                summary=f"No baseline exists for actor {actor}",
+                summary=f"No baseline exists for actor {actor} (never seen in benign activity)",
                 data={"actor": actor, "baseline_found": False},
             )
         data: dict[str, Any] = {"actor": actor, "baseline_found": True, "baseline": baseline}
@@ -108,11 +113,24 @@ class CheckActorBaselineTool(AgentTool):
         if ip := tool_input.get("source_ip"):
             data["ip_is_known"] = ip in baseline.get("known_ips", [])
             findings.append(f"IP {ip} {'known' if data['ip_is_known'] else 'NOT known'}")
+        if region := tool_input.get("region"):
+            data["region_is_known"] = region in baseline.get("regions", [])
+            findings.append(f"region {region} {'known' if data['region_is_known'] else 'NOT known'}")
         if event := tool_input.get("event_name"):
+            counts = baseline.get("action_counts", {})
             data["action_is_typical"] = event in baseline.get("typical_actions", [])
-            findings.append(f"{event} {'typical' if data['action_is_typical'] else 'NOT typical'}")
+            data["action_count_in_baseline"] = counts.get(event, 0)
+            freq = (f"seen {counts[event]}x in baseline"
+                    if event in counts else "never seen in baseline")
+            findings.append(
+                f"{event} {'typical' if data['action_is_typical'] else 'NOT typical'} ({freq})")
+        # Recency/volume context so the agent can weigh a thin or stale baseline.
+        data["days_observed"] = baseline.get("days_observed")
+        data["event_count"] = baseline.get("event_count")
         return ToolResult(
-            summary=f"Baseline for {actor}: " + ("; ".join(findings) or "baseline returned"),
+            summary=f"Baseline for {actor} "
+            f"({baseline.get('event_count', 0)} events over {baseline.get('days_observed', 0)} day(s)): "
+            + ("; ".join(findings) or "baseline returned"),
             data=data,
         )
 

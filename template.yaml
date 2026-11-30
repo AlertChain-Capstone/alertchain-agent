@@ -129,6 +129,20 @@ Resources:
           Projection:
             ProjectionType: ALL
 
+  # Actor baselines (known IPs, typical actions, regions), built from benign activity only by
+  # scripts/load_baselines.py and read by the agent's check_actor_baseline tool.
+  BaselinesTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: alertchain-baselines
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: actor
+          AttributeType: S
+      KeySchema:
+        - AttributeName: actor
+          KeyType: HASH
+
   HttpApi:
     Type: AWS::Serverless::HttpApi
     Properties:
@@ -202,6 +216,13 @@ Resources:
                   - !Sub ${EvidenceTable.Arn}/index/evidenceByInvestigation
                   - !GetAtt IncidentsTable.Arn
                   - !Sub ${IncidentsTable.Arn}/index/incidentsByInvestigation
+        - PolicyName: AgentReadBaselines
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: dynamodb:GetItem
+                Resource: !GetAtt BaselinesTable.Arn
         - PolicyName: ReadAlertPages
           PolicyDocument:
             Version: '2012-10-17'
@@ -265,6 +286,7 @@ Resources:
           INVESTIGATIONS_TABLE_NAME: !Ref InvestigationsTable
           EVIDENCE_TABLE_NAME: !Ref EvidenceTable
           INCIDENTS_TABLE_NAME: !Ref IncidentsTable
+          BASELINES_TABLE_NAME: !Ref BaselinesTable
           BEDROCK_MODEL_ID: !Ref BedrockModelId
           BEDROCK_REGION: !Ref AWS::Region
       Events:
@@ -356,17 +378,13 @@ Resources:
     Properties:
       EventBusName: default
       State: ENABLED
+      # Kept in sync with backend/ingestion/detections.py (eventbridge_pattern());
+      # test_detections.py fails if they drift. Event names are the real ones captured
+      # from Stratus Red Team detonations (see docs/stratus-detections.md).
       EventPattern:
         detail-type:
           - AWS API Call via CloudTrail
         $or:
-          - source:
-              - aws.iam
-            detail:
-              eventSource:
-                - iam.amazonaws.com
-              eventName:
-                - CreateAccessKey
           - source:
               - aws.cloudtrail
             detail:
@@ -374,6 +392,46 @@ Resources:
                 - cloudtrail.amazonaws.com
               eventName:
                 - StopLogging
+          - source:
+              - aws.ec2
+            detail:
+              eventSource:
+                - ec2.amazonaws.com
+              eventName:
+                - ModifySnapshotAttribute
+          - source:
+              - aws.iam
+            detail:
+              eventSource:
+                - iam.amazonaws.com
+              eventName:
+                - AttachUserPolicy
+                - CreateAccessKey
+                - CreateLoginProfile
+                - CreateUser
+          - source:
+              - aws.s3
+            detail:
+              eventSource:
+                - s3.amazonaws.com
+              eventName:
+                - PutBucketPolicy
+          - source:
+              - aws.secretsmanager
+            detail:
+              eventSource:
+                - secretsmanager.amazonaws.com
+              eventName:
+                - GetSecretValue
+                - ListSecrets
+          - source:
+              - aws.ssm
+            detail:
+              eventSource:
+                - ssm.amazonaws.com
+              eventName:
+                - DescribeParameters
+                - GetParameters
       Targets:
         - Id: AlertchainBackend
           Arn: !GetAtt BackendFunction.Arn
