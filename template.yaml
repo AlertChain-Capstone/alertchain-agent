@@ -3,6 +3,11 @@ Transform: AWS::Serverless-2016-10-31
 Description: AlertChain backend starter with a health endpoint.
 
 Parameters:
+  CloudTrailRuleState:
+    Type: String
+    Default: ENABLED
+    AllowedValues: [ENABLED, ENABLED_WITH_ALL_CLOUDTRAIL_MANAGEMENT_EVENTS]
+    Description: Opt the existing rule into read-only management events when a logging trail covers the region.
   BedrockModelId:
     Type: String
     Default: us.amazon.nova-micro-v1:0
@@ -378,7 +383,7 @@ Resources:
     Type: AWS::Events::Rule
     Properties:
       EventBusName: default
-      State: ENABLED
+      State: !Ref CloudTrailRuleState
       # Kept in sync with backend/ingestion/detections.py (eventbridge_pattern());
       # test_detections.py fails if they drift. Event names are the real ones captured
       # from Stratus Red Team detonations (see docs/stratus-detections.md).
