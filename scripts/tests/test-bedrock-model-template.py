@@ -49,6 +49,18 @@ class ModelTemplateTest(unittest.TestCase):
         translated = Translator({}, Parser(), boto_session=SimpleNamespace(region_name="us-east-2")).translate(
             source, params, get_managed_policy_map=lambda: {})
         self.assertEqual(len(translated["Resources"]["HttpApi"]["Properties"]["Body"]["paths"]), 10)
+        api = translated["Resources"]["HttpApi"]["Properties"]["Body"]
+        scheme = api["components"]["securitySchemes"]["AWS_IAM"]
+        self.assertEqual(scheme["x-amazon-apigateway-authtype"], "awsSigv4")
+        for path, methods in api["paths"].items():
+            for method, operation in methods.items():
+                with self.subTest(path=path, method=method):
+                    self.assertEqual(operation["security"], [{"AWS_IAM": []}])
+        # Floci's bootstrap and update share the same temporary template.
+        local = yaml_parse(LOCAL.local_template())
+        sandbox = copy.deepcopy(template)
+        del sandbox["Resources"]["HttpApi"]["Properties"]["Auth"]
+        self.assertEqual(local, sandbox)
         function = translated["Resources"]["BackendFunction"]
         # SAM retains CloudFormation Refs; parameter evaluation happens later.
         model_ref = function["Properties"]["Environment"]["Variables"]["BEDROCK_MODEL_ID"]

@@ -54,7 +54,7 @@ class DeployTest(unittest.TestCase):
         self.enterContext(contextlib.redirect_stdout(io.StringIO()))
         (root / "backend").mkdir()
         (root / "backend/handler.py").write_text("def handler(event, context): return event\n")
-        (root / "template.yaml").write_text("Resources: {}\n")
+        (root / "template.yaml").write_bytes((LOCAL.REPO / "template.yaml").read_bytes())
         self.enterContext(patch.object(LOCAL, "REPO", root))
         self.sleep = self.enterContext(patch.object(LOCAL.time, "sleep"))
         self.local = LOCAL.Floci.__new__(LOCAL.Floci)

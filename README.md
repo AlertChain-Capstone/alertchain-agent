@@ -209,6 +209,12 @@ In mock mode, only the suggested questions have canned factual answers. In live 
 
 Prerequisites: PowerShell 5.1 or newer, AWS CLI v2, AWS SAM CLI, and configured team sandbox credentials with permission to manage this stack's resources and IAM role. Select your team's profile with `$env:AWS_PROFILE = 'your-sandbox-profile'`, sign in if needed, and clear any local Floci credential or endpoint overrides first. The scripts use your configured credentials and verify the STS caller's account before running SAM. There is no established infrastructure script language in this repo, so these helpers use PowerShell.
 
+The deploy helper packages `backend/` directly. On a fresh checkout, or after changing
+`backend/requirements.txt`, run `.\scripts\vendor-backend-deps.ps1` first. It installs
+Linux x86_64 CPython 3.12 wheels into the ignored `backend/vendor/` directory.
+The AWS HTTP API requires SigV4 on every application route. See the
+[sandbox access and verification plan](docs/sandbox-api-access.md).
+
 From the repo root, replace `123456789012` with the team's actual sandbox account ID:
 
 ```powershell
@@ -252,9 +258,9 @@ if ($LASTEXITCODE -ne 0) {
     aws --endpoint-url http://127.0.0.1:4566 --region us-east-2 s3api create-bucket --bucket alertchain-local-artifacts --create-bucket-configuration LocationConstraint=us-east-2
     if ($LASTEXITCODE -ne 0) { throw 'Local artifact bucket creation failed.' }
 }
-$packagedTemplate = Join-Path $env:TEMP 'alertchain-local-packaged.yaml'
-aws --endpoint-url http://127.0.0.1:4566 --region us-east-2 cloudformation package --template-file template.yaml --s3-bucket alertchain-local-artifacts --output-template-file $packagedTemplate
+$packageOutput = python -B scripts/floci-j11.py package
 if ($LASTEXITCODE -ne 0) { throw 'Local backend packaging failed.' }
+$packagedTemplate = $packageOutput[-1]
 aws --endpoint-url http://127.0.0.1:4566 --region us-east-2 cloudformation deploy --template-file $packagedTemplate --stack-name alertchain-local --parameter-overrides DynamoDBEndpointUrl=http://host.docker.internal:4566 BedrockEndpointUrl=http://host.docker.internal:4566 --capabilities CAPABILITY_IAM --no-fail-on-empty-changeset
 if ($LASTEXITCODE -ne 0) { throw 'Local stack deployment failed; inspect the error before continuing.' }
 aws --endpoint-url http://127.0.0.1:4566 --region us-east-2 cloudformation describe-stacks --stack-name alertchain-local --query 'Stacks[0].StackStatus' --output text

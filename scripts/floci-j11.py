@@ -33,6 +33,15 @@ REPO = Path(__file__).resolve().parents[1]
 HTTP = build_opener(ProxyHandler({}))
 
 
+def local_template():
+    """Remove only the sandbox IAM setting from the temporary emulator template."""
+    template = (REPO / "template.yaml").read_text(encoding="utf-8")
+    iam = "      Auth: {EnableIamAuthorizer: true, DefaultAuthorizer: AWS_IAM}\n"
+    if template.count(iam) != 1:
+        raise ValueError("Sandbox API authorization changed; review Floci packaging")
+    return template.replace(iam, "")
+
+
 def validate_bedrock_model(model_id, real_bedrock=False):
     if model_id == "amazon.nova-micro-v1:0":
         raise ValueError(f"Nova Micro in {REGION} requires the {DEFAULT_BEDROCK_MODEL_ID} inference profile")
@@ -179,6 +188,22 @@ class Floci:
                 {"ParameterKey": "BedrockSecretAccessKey", "ParameterValue": creds["SecretAccessKey"]},
                 {"ParameterKey": "BedrockSessionToken", "ParameterValue": creds.get("SessionToken") or ""}]
 
+    def package(self):
+        source = self.evidence / "build"
+        source.mkdir()
+        shutil.copytree(REPO / "backend", source / "backend",
+                        ignore=shutil.ignore_patterns("tests", "__pycache__", "*.pyc", ".env", ".env.*"))
+        for path in (source / "backend").rglob("*.py"):
+            ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        (source / "template.yaml").write_text(local_template(), encoding="utf-8")
+        validation = self.aws("cloudformation", "validate-template", "--template-body",
+                              "file://" + str(source / "template.yaml"))
+        self.save("validation.json", validation)
+        packaged = source / "packaged.yaml"
+        self.aws("cloudformation", "package", "--template-file", str(source / "template.yaml"),
+                 "--s3-bucket", "alertchain-local-artifacts", "--output-template-file", str(packaged))
+        return packaged
+
     def deploy(self, origin, bedrock_profile=None, bedrock_model_id=DEFAULT_BEDROCK_MODEL_ID):
         # The model ID is harmless for the explicit Floci stub; real profile use
         # must retain the managed project's existing cross-Region safety boundary.
@@ -190,19 +215,7 @@ class Floci:
         resources_before = self.inspect()
         before = self.snapshot(resources_before)
         self.save("tables-before.json", before)
-        source = self.evidence / "build"
-        source.mkdir()
-        shutil.copytree(REPO / "backend", source / "backend",
-                        ignore=shutil.ignore_patterns("tests", "__pycache__", "*.pyc", ".env", ".env.*"))
-        for path in (source / "backend").rglob("*.py"):
-            ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
-        shutil.copyfile(REPO / "template.yaml", source / "template.yaml")
-        validation = self.aws("cloudformation", "validate-template", "--template-body",
-                              "file://" + str(source / "template.yaml"))
-        self.save("validation.json", validation)
-        packaged = source / "packaged.yaml"
-        self.aws("cloudformation", "package", "--template-file", str(source / "template.yaml"),
-                 "--s3-bucket", "alertchain-local-artifacts", "--output-template-file", str(packaged))
+        packaged = self.package()
         name = "j11-" + uuid.uuid4().hex[:12]
         self.aws("cloudformation", "create-change-set", "--stack-name", STACK,
                  "--change-set-name", name, "--change-set-type", "UPDATE", "--template-body",
@@ -436,7 +449,7 @@ def decode(value):
 
 def build_parser():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=("inspect", "deploy", "verify"))
+    parser.add_argument("action", choices=("inspect", "package", "deploy", "verify"))
     parser.add_argument("--origin", default="http://127.0.0.1:5173")
     parser.add_argument("--bedrock-profile",
                         help="AWS profile whose credentials the Floci Lambda uses for real Bedrock calls")
@@ -449,7 +462,9 @@ def build_parser():
 def main():
     args = build_parser().parse_args()
     local = Floci()
-    if args.action == "deploy":
+    if args.action == "package":
+        print(local.package())
+    elif args.action == "deploy":
         local.deploy(args.origin, args.bedrock_profile, args.bedrock_model_id)
     elif args.action == "verify":
         local.verify(args.alert_ids.split(",") if args.alert_ids else [], args.origin)
