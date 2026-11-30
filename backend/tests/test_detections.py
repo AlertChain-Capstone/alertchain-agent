@@ -83,3 +83,11 @@ def test_alert_detection_round_trips_through_dynamodb_item():
     DynamoDBAlertRepository(table).store_if_absent(alert)
     assert table.item["detection"]["technique_id"] == alert.detection["technique_id"]
     assert _from_item(table.item).detection == alert.detection
+
+@pytest.mark.parametrize(("fixture", "field"), [("cloudtrail_stop_logging.json", "name"),
+                                              ("cloudtrail_create_access_key.json", "userName")])
+def test_legacy_scalar_resource_rejects_a_list(fixture, field):
+    event = json.loads((FIXTURES / fixture).read_text())
+    event["detail"]["requestParameters"][field] = ["first", "second"]
+    with pytest.raises(ValueError, match=field):
+        CloudTrailNormalizer().normalize(event)
