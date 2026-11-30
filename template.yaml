@@ -147,6 +147,7 @@ Resources:
     Type: AWS::Serverless::HttpApi
     Properties:
       StageName: $default
+      Auth: {EnableIamAuthorizer: true, DefaultAuthorizer: AWS_IAM}
       CorsConfiguration:
         AllowOrigins: !Ref CorsAllowedOrigins
         AllowMethods:
