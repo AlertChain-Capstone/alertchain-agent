@@ -55,7 +55,9 @@ class ModelTemplateTest(unittest.TestCase):
         self.assertEqual(model_ref, {"Ref": "BedrockModelId"})
         self.assertEqual(params[model_ref["Ref"]], MODEL)
         tables = {k: v for k, v in translated["Resources"].items() if v["Type"] == "AWS::DynamoDB::Table"}
-        self.assertEqual(len(tables), 4)
+        self.assertEqual(set(tables), {"AlertsTable", "InvestigationsTable", "IncidentsTable",
+                                       "EvidenceTable", "BaselinesTable"})
+        self.assertEqual(variables["BASELINES_TABLE_NAME"], {"Ref": "BaselinesTable"})
         for name, table in tables.items():
             self.assertEqual(table, template["Resources"][name])
 

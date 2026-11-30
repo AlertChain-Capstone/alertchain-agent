@@ -15,6 +15,17 @@ SPEC.loader.exec_module(LOCAL)
 
 
 class ChangeSetTest(unittest.TestCase):
+    def test_snapshot_discovers_baselines_and_requires_original_tables(self):
+        local = LOCAL.Floci.__new__(LOCAL.Floci)
+        resources = {key: {"ResourceType": "AWS::DynamoDB::Table", "PhysicalResourceId": key}
+                     for key in ("AlertsTable", "InvestigationsTable", "EvidenceTable", "IncidentsTable")}
+        self.assertEqual(set(local.table_names(resources)), set(resources))
+        resources["BaselinesTable"] = {"ResourceType": "AWS::DynamoDB::Table", "PhysicalResourceId": "baseline"}
+        self.assertIn("baseline", local.table_names(resources))
+        del resources["EvidenceTable"]
+        with self.assertRaisesRegex(RuntimeError, "EvidenceTable"):
+            local.table_names(resources)
+
     def test_explicit_empty_update_does_not_execute(self):
         self.assertFalse(LOCAL.change_set_requires_execution({
             "Status": "FAILED", "Changes": [],
