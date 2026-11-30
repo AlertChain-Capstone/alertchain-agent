@@ -2,7 +2,7 @@
 
     python scripts/load_baselines.py --dry-run
     python scripts/load_baselines.py                                   # local Floci
-    python scripts/load_baselines.py --endpoint-url "" --expected-account 281466185607
+    python scripts/load_baselines.py --endpoint-url "" --expected-account ACCOUNT_ID
 
 Reads data/benign/*.json (written by scripts/benign_activity.py). Attack captures under
 data/stratus/ are refused, so attacks never become "normal".

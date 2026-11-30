@@ -1,9 +1,9 @@
 """Normal admin activity from our usual identity, for baselines and false-positive testing.
 
-    python scripts/benign_activity.py setup    --expected-account 281466185607   # once
-    python scripts/benign_activity.py run      --expected-account 281466185607   # daily
-    python scripts/benign_activity.py collect  --expected-account 281466185607   # >=15 min after runs
-    python scripts/benign_activity.py teardown --expected-account 281466185607   # when finished
+    python scripts/benign_activity.py setup    --expected-account ACCOUNT_ID   # once
+    python scripts/benign_activity.py run      --expected-account ACCOUNT_ID   # daily
+    python scripts/benign_activity.py collect  --expected-account ACCOUNT_ID   # >=15 min after runs
+    python scripts/benign_activity.py teardown --expected-account ACCOUNT_ID   # when finished
 
 `run` does ordinary work (caller identity, list buckets, describe instances, read our own
 parameter, list our bucket, list IAM users) plus three BENIGN TWINS that hit the same

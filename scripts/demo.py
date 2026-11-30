@@ -1,7 +1,7 @@
 """Live demo: the agent investigates ONE real captured attack, end to end.
 
-    python scripts/demo.py --expected-account 281466185607
-    python scripts/demo.py --expected-account 281466185607 --technique aws.defense-evasion.cloudtrail-stop
+    python scripts/demo.py --expected-account ACCOUNT_ID
+    python scripts/demo.py --expected-account ACCOUNT_ID --technique aws.defense-evasion.cloudtrail-stop
 
 Takes a capture from data/stratus/, turns its attack events into the alert(s) the agent would
 see (ground-truth label stripped, Stratus markers scrubbed), seeds a benign baseline for the

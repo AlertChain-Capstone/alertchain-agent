@@ -62,7 +62,8 @@ def _resource(fields: tuple[str, ...], parameters: dict[str, Any]) -> str | None
         if field not in parameters:
             continue
         value = parameters[field]
-        if isinstance(value, list) and value and all(isinstance(v, str) and v.strip() for v in value):
+        if (field == "names" and isinstance(value, list) and value
+                and all(isinstance(v, str) and v.strip() for v in value)):
             return ", ".join(value)
         return _text(value, f"requestParameters.{field}")
     return None
