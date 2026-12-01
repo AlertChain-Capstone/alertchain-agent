@@ -197,6 +197,27 @@ Open **Demo scenarios** on the relevant screen to expose its selector. Unless st
 
 In mock mode, only the suggested questions have canned factual answers. In live mode the incident list and report use `GET /incidents` and `GET /incidents/{id}`. The Ask screen sends a question to `POST /incidents/{id}/questions`. Each answer links to the stored evidence that supports it. A question the evidence cannot answer returns a limitation.
 
+### Demo: ask a live OpenAI model about an incident
+
+This FA3 demo runs the React incident screens and the backend on your computer. It seeds two synthetic evidence records and calls OpenAI each time you submit a question. You can change the wording or ask about a different recorded field.
+
+From the repository root, install the JavaScript dependencies with `npm ci`. In a Python 3.12 environment, run `python -m pip install -r backend/requirements-dev.txt`. Set `OPENAI_API_KEY` in the server environment. If you need to enter it in PowerShell 7, use a masked prompt:
+
+```powershell
+$env:OPENAI_API_KEY = Read-Host -MaskInput "OpenAI API key"
+```
+
+Run `python scripts/demo_ask.py` and open the loopback URL it prints. The default model is `gpt-6.2-sol`. The browser calls the local server, which sends the question and the selected incident's cited evidence to the OpenAI Responses API. The server checks the returned references and displays the values from the original evidence.
+
+| In the demo | What to look for |
+| --- | --- |
+| Open **Return to report**, inspect its evidence, then select **Ask the Agent**. | The inventory request has an activity record and a request record. |
+| Ask **Who made this inventory request?** | Expand **View citation DEMO-E1**, then **Inspect stored evidence**. The principal is `inventory-reader-demo`. |
+| Ask **Which AWS region was the request recorded in?** | The region is `ca-central-1`, from **DEMO-E2**. |
+| Ask **How many records were downloaded?** | The UI shows **Insufficient evidence**. Neither record contains a download count. |
+
+Stop the server with Ctrl+C. Each submission makes a billable model request. The demo runs without AWS credentials. To select this provider in another backend environment, set `ASK_PROVIDER=openai` and `OPENAI_API_KEY` on the server. You can override the model with `OPENAI_MODEL`. The shared investigation workflow continues to use its configured Bedrock model.
+
 ## Current Limitations and Planned Work
 
 - Data is fictional. Connection tests, configuration, recovery, and save-failure actions are simulated; source scenarios do not alter the alert fixtures or generate live events.

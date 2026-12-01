@@ -56,10 +56,17 @@ def _incident_query_service():
 
 @functools.cache
 def _ask_service():
-    from infra.bedrock import BedrockClient
+    from infra.bedrock import BedrockClient, LLMGatewayError
     from services.ask import AskService
 
-    return AskService(_incident_query_service(), BedrockClient())
+    provider = os.environ.get("ASK_PROVIDER", "").strip().lower() or "bedrock"
+    if provider == "openai":
+        from infra.openai_responses import OpenAIAskClient
+
+        return AskService(_incident_query_service(), OpenAIAskClient())
+    if provider == "bedrock":
+        return AskService(_incident_query_service(), BedrockClient())
+    raise LLMGatewayError("Unsupported Ask provider")
 
 
 def _handle_alert_http(event: dict[str, Any]) -> dict[str, Any]:
