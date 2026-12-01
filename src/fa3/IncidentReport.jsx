@@ -31,7 +31,7 @@ export default function IncidentReport({ incident }) {
           <div className="fa3-meta"><Badge value={incident.severity} /><Badge value={incident.status} /><span>{formatDate(incident.occurredAt)}</span></div>
         </PageHeading>
         <div className="fa3-actions"><Link to="/incidents">← Back to incidents</Link><Link className="fa3-button fa3-primary" to={`/incidents/${incident.id}/ask`}>Ask the Agent</Link>{incident.investigationId && <Link className="fa3-button" to={`/investigations/${incident.investigationId}`}>View investigation</Link>}</div>
-        {incident.demoOnly && <p className="fa3-muted">Additional FA3 demonstration record. It is not a shared FA2 investigation.</p>}
+        {incident.demoOnly && <p className="fa3-muted">Additional demonstration record. It is not a full investigation record.</p>}
         {loading ? <Notice title="Loading incident report…" />
           : scenario === 'error' ? <Notice title="The report could not be loaded" error><p>Incident metadata is available. Retry to load the stored report.</p><button onClick={refresh}>Retry report</button></Notice>
           : generating ? <Notice title="Report generating"><p>The investigation has not produced a completed report. Available incident metadata is shown above.</p><button onClick={refresh}>Refresh report</button><p className="fa3-muted">This fixture stays generating until a completed report is available.</p></Notice>

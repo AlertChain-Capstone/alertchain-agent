@@ -85,7 +85,7 @@
           "n": 1,
           "decision": "Read the alert that started the investigation",
           "why": "Every investigation starts from the alert's normalized fields.",
-          "tool": "Alert store (FA1)",
+          "tool": "Alert store",
           "query": "GET /alerts/ALT-002",
           "result": "StopLogging on sample-security-trail by dev-ci-user from 203.0.113.45 at 15:40 UTC.",
           "evidence": []
@@ -323,7 +323,7 @@
           "n": 1,
           "decision": "Read the alert that started the investigation",
           "why": "Every investigation starts from the alert's normalized fields.",
-          "tool": "Alert store (FA1)",
+          "tool": "Alert store",
           "query": "GET /alerts/ALT-008",
           "result": "AttachUserPolicy on sample-deployer by dev-ci-user at 17:00 UTC.",
           "evidence": [
@@ -462,7 +462,7 @@
           "n": 1,
           "decision": "Read the alert that started the investigation",
           "why": "Every investigation starts from the alert's normalized fields.",
-          "tool": "Alert store (FA1)",
+          "tool": "Alert store",
           "query": "GET /alerts/ALT-009",
           "result": "DeleteTrail on sample-retired-trail by sandbox-admin.",
           "evidence": [

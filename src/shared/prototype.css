@@ -1,12 +1,44 @@
+/* AlertChain dark design system (Wiz-style). One token set, inherited by the shell, all three
+   areas, and the kill-chain demo. The legacy --fa1-* names are remapped onto these tokens so the
+   existing class names keep working without being renamed. */
+:root {
+  /* surfaces, darkest -> raised */
+  --bg: #0b1020;
+  --surface: #141b2d;
+  --surface-2: #1b2437;
+  --surface-3: #222d44;
+  --sidebar-bg: #0c1322;
+  /* lines */
+  --border: #273047;
+  --border-strong: #37435f;
+  /* text */
+  --text: #e6eaf2;
+  --text-muted: #9aa6be;
+  --text-dim: #6c7a93;
+  /* accent (indigo-blue) */
+  --accent: #5b8cff;
+  --accent-bright: #8fb2ff;
+  --accent-soft: rgba(91, 140, 255, 0.14);
+  /* severity + status */
+  --sev-critical: #ff6a6a; --sev-critical-soft: rgba(255, 90, 90, 0.15); --sev-critical-border: rgba(255, 90, 90, 0.5);
+  --sev-high: #ff9a4d; --sev-high-soft: rgba(255, 150, 70, 0.15);
+  --sev-medium: #ffd24c; --sev-medium-soft: rgba(255, 200, 70, 0.14); --sev-medium-border: rgba(255, 200, 70, 0.45);
+  --sev-low: #93a4be; --sev-low-soft: rgba(147, 164, 190, 0.14);
+  --success: #35d6a0; --success-soft: rgba(53, 214, 160, 0.15);
+  --info: #5b8cff; --info-soft: rgba(91, 140, 255, 0.14);
+
+  /* legacy aliases -> dark tokens (keeps existing class names working) */
+  --fa1-text: var(--text);
+  --fa1-muted: var(--text-muted);
+  --fa1-border: var(--border);
+  --fa1-blue: var(--accent);
+  color-scheme: dark;
+}
+
 /* Existing FA1/FA2 styles shared by the team shell; class names are preserved. */
 .fa1-shell {
-  --fa1-text: #1d2939;
-  --fa1-muted: #667085;
-  --fa1-border: #d0d5dd;
-  --fa1-blue: #2f5d8c;
-
   min-height: 100vh;
-  background: #f9fafb;
+  background: var(--bg);
   color: var(--fa1-text);
   font-family: Inter, Arial, sans-serif;
   box-sizing: border-box;
@@ -20,7 +52,7 @@
   height: 64px;
   padding: 0 24px;
   border-bottom: 1px solid var(--fa1-border);
-  background: white;
+  background: var(--surface);
 }
 
 .fa1-brand,
@@ -40,12 +72,12 @@
   width: 28px;
   height: 28px;
   border-radius: 6px;
-  background: #475467;
+  background: var(--text-muted);
 }
 
 .fa1-user {
   gap: 8px;
-  color: #475467;
+  color: var(--text-muted);
   font-size: 14px;
   font-weight: 500;
 }
@@ -64,7 +96,7 @@
 .fa1-sidebar {
   padding: 24px 16px;
   border-right: 1px solid var(--fa1-border);
-  background: white;
+  background: var(--surface);
 }
 
 .fa1-main-nav {
@@ -83,7 +115,7 @@
   padding: 10px 12px;
   border: 0;
   border-radius: 8px;
-  background: #f2f4f7;
+  background: var(--surface-2);
   color: var(--fa1-text);
   text-align: left;
   line-height: normal;
@@ -105,7 +137,7 @@
 }
 
 .fa1-main-nav-active {
-  background: #e6eef7;
+  background: var(--accent-soft);
 }
 
 .fa1-main-nav-link {
@@ -113,7 +145,7 @@
 }
 
 .fa1-main-nav-link:hover {
-  background: #e4e7ec;
+  background: var(--border);
 }
 
 .fa1-integration-note {
@@ -129,7 +161,7 @@
   padding: 12px;
   transform: translateY(-150%);
   border-radius: 8px;
-  background: white;
+  background: var(--surface);
   color: var(--fa1-blue);
 }
 
@@ -139,7 +171,7 @@
 
 .fa1-skip-link:focus-visible,
 .fa1-main-nav-item:focus-visible {
-  outline: 3px solid #84adcf;
+  outline: 3px solid var(--accent);
   outline-offset: 3px;
 }
 
@@ -171,7 +203,7 @@
 }
 
 .fa1-description {
-  color: #475467;
+  color: var(--text-muted);
   font-size: 15px;
 }
 
@@ -231,26 +263,26 @@
 .fa1-source-explanation {
   padding: 12px;
   border-radius: 8px;
-  background: #f2f4f7;
-  color: #344054;
+  background: var(--surface-2);
+  color: var(--text);
   font-size: 14px;
   line-height: 1.5;
 }
 
 .fa1-source-explanation-warning {
-  background: #fffaeb;
-  color: #93370d;
+  background: var(--sev-medium-soft);
+  color: var(--sev-high);
 }
 
 .fa1-source-explanation-danger {
-  background: #fef3f2;
-  color: #b42318;
+  background: var(--sev-critical-soft);
+  color: var(--sev-critical);
 }
 
 .fa1-stale-label {
   display: block;
   margin-top: 6px;
-  color: #93370d;
+  color: var(--sev-high);
   font-size: 12px;
 }
 
@@ -258,7 +290,7 @@
   padding: 20px;
   border: 1px solid var(--fa1-border);
   border-radius: 12px;
-  background: white;
+  background: var(--surface);
 }
 
 .fa1-card-heading,
@@ -272,8 +304,8 @@
 .fa1-status {
   padding: 4px 10px;
   border-radius: 999px;
-  background: #d1fadf;
-  color: #027a48;
+  background: var(--success-soft);
+  color: var(--success);
   font-size: 12px;
   font-weight: 600;
 }
@@ -300,7 +332,7 @@
   padding: 10px 16px;
   border: 1px solid var(--fa1-border);
   border-radius: 8px;
-  background: white;
+  background: var(--surface);
   color: var(--fa1-text);
   font: inherit;
   font-size: 14px;
@@ -309,11 +341,11 @@
 }
 
 .fa1-page button:hover:not(:disabled) {
-  background: #f2f4f7;
+  background: var(--surface-2);
 }
 
 .fa1-page button:focus-visible {
-  outline: 3px solid #84adcf;
+  outline: 3px solid var(--accent);
   outline-offset: 3px;
 }
 
@@ -329,8 +361,8 @@
 }
 
 .fa1-page .fa1-primary:hover:not(:disabled) {
-  background: #24496e;
-  border-color: #24496e;
+  background: var(--accent);
+  border-color: var(--accent);
 }
 
 .fa1-dialog {
@@ -340,7 +372,7 @@
   overflow-y: auto;
   border: 1px solid var(--fa1-border);
   border-radius: 12px;
-  background: white;
+  background: var(--surface);
   color: var(--fa1-text);
   box-shadow: 0 24px 48px rgb(16 24 40 / 20%);
 }
@@ -353,7 +385,7 @@
   padding: 12px;
   border: 1px solid var(--fa1-border);
   border-radius: 8px;
-  background: #f9fafb;
+  background: var(--surface);
 }
 
 .fa1-save-demo label {
@@ -400,7 +432,7 @@
   padding: 16px;
   border: 1px solid var(--fa1-border);
   border-radius: 8px;
-  background: #f9fafb;
+  background: var(--surface);
 }
 
 .fa1-event-options legend {
@@ -434,7 +466,7 @@
   padding: 10px 12px;
   border: 1px solid var(--fa1-border);
   border-radius: 8px;
-  background: white;
+  background: var(--surface);
   color: var(--fa1-text);
   font-size: 14px;
 }
@@ -444,17 +476,17 @@
 }
 
 .fa1-dialog input:focus-visible {
-  outline: 3px solid #84adcf;
+  outline: 3px solid var(--accent);
   outline-offset: 3px;
 }
 
 .fa1-add-event input[aria-invalid='true'] {
-  border-color: #b42318;
+  border-color: var(--sev-critical);
 }
 
 .fa1-error {
   margin: 0 0 20px;
-  color: #b42318;
+  color: var(--sev-critical);
   font-size: 13px;
   line-height: 1.5;
 }
@@ -462,10 +494,10 @@
 .fa1-notice {
   padding: 14px 18px;
   margin-bottom: 24px;
-  border: 1px solid #b2ddff;
+  border: 1px solid var(--accent);
   border-radius: 8px;
-  background: #eff8ff;
-  color: #1849a9;
+  background: var(--accent-soft);
+  color: var(--accent);
 }
 
 .fa1-table-wrapper {
@@ -481,14 +513,14 @@
 }
 
 .fa1-table th {
-  background: #f9fafb;
+  background: var(--surface);
   color: var(--fa1-muted);
 }
 
 .fa1-table th,
 .fa1-table td {
   padding: 12px 8px;
-  border-bottom: 1px solid #f2f4f7;
+  border-bottom: 1px solid var(--surface-2);
 }
 
 .fa1-nav {
@@ -498,8 +530,8 @@
 }
 
 .fa1-nav button[aria-current='page'] {
-  border-color: #84adcf;
-  background: #e6eef7;
+  border-color: var(--accent);
+  background: var(--accent-soft);
   color: var(--fa1-blue);
 }
 
@@ -535,7 +567,7 @@
   padding: 9px 12px;
   border: 1px solid var(--fa1-border);
   border-radius: 8px;
-  background: white;
+  background: var(--surface);
   color: var(--fa1-text);
   font-size: 14px;
 }
@@ -547,14 +579,14 @@
 .fa1-filter input:focus-visible,
 .fa1-filter select:focus-visible,
 .fa1-alerts-table-wrapper:focus-visible {
-  outline: 3px solid #84adcf;
+  outline: 3px solid var(--accent);
   outline-offset: 3px;
 }
 
 .fa1-alerts-table-wrapper {
   border: 1px solid var(--fa1-border);
   border-radius: 12px;
-  background: white;
+  background: var(--surface);
 }
 
 .fa1-alerts-table {
@@ -636,7 +668,7 @@
   grid-template-columns: 118px minmax(0, 1fr);
   gap: 12px;
   padding: 10px 0;
-  border-bottom: 1px solid #f2f4f7;
+  border-bottom: 1px solid var(--surface-2);
 }
 
 .fa1-detail-fields dt {
@@ -654,7 +686,7 @@
   padding: 14px;
   overflow: auto;
   border-radius: 8px;
-  background: #f2f4f7;
+  background: var(--surface-2);
   font-size: 13px;
   line-height: 1.5;
   tab-size: 2;
@@ -662,7 +694,7 @@
 
 .fa1-raw-json:focus-visible,
 .fa1-detail-title h1:focus-visible {
-  outline: 3px solid #84adcf;
+  outline: 3px solid var(--accent);
   outline-offset: 3px;
 }
 
@@ -688,28 +720,28 @@
 }
 
 .fa1-badge-info {
-  background: #e6eef7;
+  background: var(--accent-soft);
   color: var(--fa1-blue);
 }
 
 .fa1-badge-warning {
-  background: #fef0c7;
-  color: #b54708;
+  background: var(--sev-medium-soft);
+  color: var(--sev-high);
 }
 
 .fa1-badge-danger {
-  background: #fee4e2;
-  color: #b42318;
+  background: var(--sev-critical-soft);
+  color: var(--sev-critical);
 }
 
 .fa1-badge-neutral {
-  background: #f2f4f7;
-  color: #344054;
+  background: var(--surface-2);
+  color: var(--text);
 }
 
 .fa1-badge-success {
-  background: #d1fadf;
-  color: #027a48;
+  background: var(--success-soft);
+  color: var(--success);
 }
 
 .fa1-empty {
