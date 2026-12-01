@@ -31,7 +31,9 @@ false alarms, broken down by MITRE tactic._ GuardDuty is out of scope.
 2. **Benign activity** gives us "normal" traffic for baselines and false-positive tests
    (`benign_activity.py`).
 3. **Detections** (`backend/ingestion/detections.py`) decide which CloudTrail calls become
-   alerts, each tagged with its MITRE tactic/technique and a severity.
+   alerts, each tagged with its MITRE tactic/technique and a severity. The catalog has two
+   layers: a **rule layer** (event -> base severity + MITRE tags) and a **condition layer** that
+   inspects the request itself and raises severity when it shows a stronger signal (see below).
 4. **Replay** pushes captures through the real ingestion code so they become alerts in DynamoDB;
    the ground-truth answer key is stored **separately** (`replay.py`).
 5. **Baselines** (`load_baselines.py` + the DynamoDB table) give `check_actor_baseline` real data.
@@ -55,11 +57,36 @@ Ground truth must never reach the agent, or the evaluation is meaningless. Two s
 
 - **Separate store:** labels go to `data/labels/ground_truth.jsonl` (keyed by alert id), never
   into the alert item. `NormalizedAlert.detection` holds only the *rule* that fired (its MITRE
-  tags), which describes the detector, not the verdict.
+  tags) plus a factual `signal` describing what the request does (e.g. "Attaches an account-wide
+  privileged policy"). Both describe the detector and the request content, never the verdict of
+  whether this is a real attack.
 - **Scrubbing (in `replay.py`):** before an event is normalised, the `stratus-red-team` user-agent
   marker and any resource names containing it are replaced, and every replayed call (attack and
   benign) is given one neutral user agent, so the SDK used (Stratus's Go vs. our Python) cannot
   betray the label. Each change is recorded in the label row's `scrubbed_fields`.
+
+## Content-aware severity (the condition layer)
+
+The first version scored every alert by its event name alone: every `AttachUserPolicy` was HIGH,
+every `CreateAccessKey` MEDIUM. Real SOC detections read the request. Each `Detection` now carries
+an ordered tuple of `Condition`s (`detections.py`); `Detection.assess(requestParameters,
+userIdentity)` returns the base severity **raised** by the first matching condition, plus the
+factual `signal`. Conditions only ever escalate, never lower, and the predicates match the real
+request shapes captured in `data/stratus/`:
+
+| Rule | Base | Escalates to | When (signal) |
+|------|------|--------------|---------------|
+| AttachUserPolicy | HIGH | **CRITICAL** | `policyArn` is AdministratorAccess / PowerUserAccess / IAMFullAccess |
+| ModifySnapshotAttribute | HIGH | **CRITICAL** | snapshot shared with another account (`add.items[].userId`) or publicly (`group=all`) |
+| PutBucketPolicy | HIGH | **CRITICAL** | an Allow statement grants a wildcard (`*` / `AWS:*`) principal |
+| GetParameters | MEDIUM | **HIGH** | `withDecryption=true`, or 5+ names fetched in one call |
+| CreateAccessKey | MEDIUM | **HIGH** | key created for a different IAM user than the caller |
+
+This also feeds the agent's report quality: the alert tells the agent *why* it is CRITICAL, so the
+verdict can cite "attaches AdministratorAccess" rather than a bare rule name. Covered by
+`test_detections.py` (the `assess`/condition tests). Open next step if wanted: a **correlation
+layer** that scores an actor's sequence of alerts as a MITRE kill-chain (Discovery -> Credential
+Access -> Persistence -> Exfiltration) rather than one event at a time.
 
 ## Capture detail: attack vs. warmup
 
@@ -131,6 +158,9 @@ Done and committed:
   (StopLogging; CreateAccessKey/CreateUser/AttachUserPolicy/CreateLoginProfile;
   GetParameters/DescribeParameters; GetSecretValue/ListSecrets; PutBucketPolicy;
   ModifySnapshotAttribute), kept in sync with `template.yaml` by the test. Alert `detection` field.
+- **Content-aware severity (condition layer):** `Detection.assess` raises severity from the
+  request content (admin-policy attach, external/public snapshot share, wildcard bucket policy,
+  bulk/decrypted SSM reads, access key for another user) and attaches a factual `signal`.
 - Baselines table, `DynamoDBActorBaselineRepository`, builder, `build_dynamodb_runtime` wiring.
 - **Richer baselines:** `build_baselines` also records per-action counts, regions, and
   days_observed; `check_actor_baseline` takes a `region`, flags unknown region/IP, reports how

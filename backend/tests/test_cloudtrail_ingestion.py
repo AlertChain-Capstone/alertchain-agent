@@ -38,7 +38,10 @@ def test_maps_selected_events_and_separates_caller_from_target(event):
     assert alert.event_time.tzinfo is UTC
     assert alert.raw_detail == event["detail"]
     if alert.event_name == "CreateAccessKey":
-        assert alert.severity is Severity.MEDIUM
+        # Base rule is MEDIUM, but creating a key for a *different* user than the caller
+        # (here synthetic-target-user, called by synthetic-security-admin) raises it.
+        assert alert.severity is Severity.HIGH
+        assert "different IAM user" in alert.detection["signal"]
         assert alert.principal == "synthetic-security-admin"
         assert alert.resource == "synthetic-target-user"
         assert alert.event_time == datetime(2026, 11, 1, 10, tzinfo=UTC)

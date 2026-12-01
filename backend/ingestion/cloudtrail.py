@@ -114,6 +114,11 @@ class CloudTrailNormalizer:
             # CreateAccessKey may omit UserName for an IAM user's own key.
             resource = identity.get("userName") if identity["type"] == "IAMUser" else None
 
+        # Content-aware severity: the request itself (e.g. which policy is attached, whether a
+        # snapshot is shared externally) can raise severity above the rule's base. The factual
+        # signal explaining the choice is carried alongside the MITRE tags.
+        assessment = detection.assess(parameters, identity)
+
         created_time = self._now()
         if (not isinstance(created_time, datetime) or created_time.tzinfo is None
                 or created_time.utcoffset() is None):
@@ -121,7 +126,7 @@ class CloudTrailNormalizer:
         return NormalizedAlert(
             id=str(uuid5(NAMESPACE_URL, f"cloudtrail:{event_id}")),
             event_name=event_name,
-            severity=detection.severity,
+            severity=assessment.severity,
             status=AlertStatus.NEW,
             event_time=event_time,
             created_time=created_time.astimezone(UTC),
@@ -130,5 +135,5 @@ class CloudTrailNormalizer:
             resource=resource,
             region=region,
             raw_detail=copy.deepcopy(detail),
-            detection=detection.tags(),
+            detection={**detection.tags(), "signal": assessment.signal},
         )
