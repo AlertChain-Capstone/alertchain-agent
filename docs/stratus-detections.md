@@ -84,9 +84,40 @@ request shapes captured in `data/stratus/`:
 
 This also feeds the agent's report quality: the alert tells the agent *why* it is CRITICAL, so the
 verdict can cite "attaches AdministratorAccess" rather than a bare rule name. Covered by
-`test_detections.py` (the `assess`/condition tests). Open next step if wanted: a **correlation
-layer** that scores an actor's sequence of alerts as a MITRE kill-chain (Discovery -> Credential
-Access -> Persistence -> Exfiltration) rather than one event at a time.
+`test_detections.py` (the `assess`/condition tests).
+
+## Correlation: single-event signals -> incidents (the enterprise layer)
+
+A single CloudTrail call is rarely an incident on its own -- a lone `CreateAccessKey`, or one
+`ModifySnapshotAttribute`, is routine admin far more often than attack. Real SOC/XDR platforms
+(CrowdStrike indicators-of-attack, Wiz toxic combinations, Splunk risk-based alerting) treat each
+detection as a low-weight **signal** and raise an **incident** only when several signals from the
+same actor line up into a sequence across the MITRE kill chain.
+
+`backend/ingestion/correlation.py` does this:
+
+```
+signals (per-event detections) -> correlate() -> incidents
+```
+
+- **Groups** signals by actor and **sessionizes** them by time (`DEFAULT_WINDOW`, 1h): activity
+  more than a window apart is a separate incident.
+- An incident fires only with **>= MIN_SIGNALS (3)** signals spanning **>= MIN_DISTINCT_TACTICS
+  (2)** MITRE tactics. A single action, however severe, stays a signal -- it is not escalated alone.
+- **Risk-based severity:** each signal contributes points by severity; the sum is multiplied for
+  kill-chain breadth and for reaching a late stage (privilege escalation / exfiltration / impact),
+  then banded into LOW/MEDIUM/HIGH/CRITICAL. So Discovery -> Credential Access -> Exfiltration
+  scores far above its isolated parts.
+- Pure and dependency-free, so it runs in the ingestion Lambda (over the actor's recent alerts,
+  which the `alertsByPrincipalAndTime` GSI already serves), in `evaluate.py` (prints how many
+  signals collapse into how many incidents), and in tests (`test_correlation.py`).
+
+The FA2 **Attack Chain** screen renders the correlated incident: an incident header (severity +
+risk meter + actor + tactic progression), MITRE tactics as kill-chain **lanes** in order, and each
+signal as a card colored by severity. A lone signal shows an explicit "not correlated as an
+incident" state. The JS mirrors the engine's stage order and thresholds (`src/fa2/api.js`
+`buildChain`). Open next step if wanted: raise the incident **live** in ingestion (query the actor
+GSI on each new alert, upsert an incident when the bar is crossed) -- that touches Jacob's infra.
 
 ## Capture detail: attack vs. warmup
 

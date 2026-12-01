@@ -205,3 +205,48 @@ test('attack-chain graph is built from the alert and related events it linked', 
   assert.equal(chain.nodes[0].traceStep, 1)
   assert.deepEqual(chain.edges, [['a1', 'a2']])
 })
+
+test('the kill chain scores correlated signals into an incident across MITRE tactics', () => {
+  const ev = (id, name, tactic, tech, severity, min) => ({
+    alertId: id, eventName: name, principal: 'data-pipeline-role', resource: `res-${id}`,
+    severity, eventTime: `2026-11-29T17:${String(10 + min).padStart(2, '0')}:00Z`,
+    detection: { technique_id: tech, technique: 'T', tactic, signal: `did ${name}` },
+  })
+  const apiInv = {
+    investigationId: 'INV-k', alertId: 'a1', status: 'COMPLETED', statusReason: null,
+    conclusion: null, evidence: [],
+    steps: [{ stepNo: 1, toolName: 'get_related_events', toolInput: { alert_id: 'a1' },
+      toolOutput: { evidence_id: 'INV-k-ev-1', summary: 's', data: {
+        alert: ev('a1', 'GetSecretValue', 'Credential Access', 'T1555.006', 'MEDIUM', 2),
+        related_events: [
+          ev('a0', 'ListSecrets', 'Discovery', 'T1526', 'LOW', 0),
+          ev('a2', 'ModifySnapshotAttribute', 'Exfiltration', 'T1537', 'CRITICAL', 5),
+        ],
+      } }, timestamp: '2026-11-29T17:12:00Z' }],
+  }
+  const { chain } = fromApiInvestigation(apiInv)
+  assert.equal(chain.incident.isIncident, true)
+  // Lanes/tactics are in kill-chain order, not arrival order.
+  assert.deepEqual(chain.incident.tactics, ['Discovery', 'Credential Access', 'Exfiltration'])
+  assert.deepEqual(chain.lanes.map((l) => l.tactic), ['Discovery', 'Credential Access', 'Exfiltration'])
+  assert.equal(chain.lanes[0].stage, 1)  // Discovery is stage 1
+  assert.equal(chain.incident.severity, 'CRITICAL')  // 4+ breadth to a late stage
+  assert.ok(chain.incident.riskScore > 0)
+})
+
+test('a single isolated signal is not escalated into an incident', () => {
+  const apiInv = {
+    investigationId: 'INV-s', alertId: 'a1', status: 'COMPLETED', statusReason: null,
+    conclusion: null, evidence: [],
+    steps: [{ stepNo: 1, toolName: 'get_related_events', toolInput: { alert_id: 'a1' },
+      toolOutput: { evidence_id: 'e', summary: 's', data: {
+        alert: { alertId: 'a1', eventName: 'CreateAccessKey', principal: 'role/x', severity: 'MEDIUM',
+          eventTime: '2026-11-29T17:10:00Z',
+          detection: { technique_id: 'T1098.001', technique: 'T', tactic: 'Persistence' } },
+        related_events: [],
+      } }, timestamp: '2026-11-29T17:12:00Z' }],
+  }
+  const { chain } = fromApiInvestigation(apiInv)
+  assert.equal(chain.incident.isIncident, false)
+  assert.equal(chain.incident.signalCount, 1)
+})
