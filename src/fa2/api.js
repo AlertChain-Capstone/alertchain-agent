@@ -2,6 +2,7 @@
 // Mock mode (the inception prototype's simulated agent) is used when VITE_USE_MOCK=true,
 // or when no VITE_API_BASE_URL is configured, so local dev and e2e tests keep working.
 import { requestJson } from '../shared/http.js'
+import { assembleChain } from './killchain.js'
 export { ApiError } from '../shared/http.js'
 
 const viteEnv = import.meta.env ?? {}
@@ -122,48 +123,20 @@ function ymd(iso) {
   return Number.isNaN(d.getTime()) ? '' : d.toISOString().slice(0, 10)
 }
 
-// Correlation policy for the kill-chain view. Mirrors backend/ingestion/correlation.py so the
-// diagram scores a sequence the same way the detection engine does: a lone event is a weak
-// signal; an incident needs several signals spanning several MITRE tactics for one actor.
-const KILL_CHAIN_STAGES = {
-  Discovery: 0, 'Credential Access': 1, 'Defense Evasion': 2, Persistence: 3,
-  'Privilege Escalation': 4, 'Lateral Movement': 5, Collection: 6, Exfiltration: 7, Impact: 8,
-}
-const LATE_STAGES = new Set(['Privilege Escalation', 'Exfiltration', 'Impact'])
-const SEVERITY_POINTS = { LOW: 5, MEDIUM: 15, HIGH: 40, CRITICAL: 80 }
-const MIN_INCIDENT_SIGNALS = 3
-const MIN_INCIDENT_TACTICS = 2
-
-function stageRank(tactic) {
-  return tactic in KILL_CHAIN_STAGES ? KILL_CHAIN_STAGES[tactic] : Object.keys(KILL_CHAIN_STAGES).length
-}
-
-// Risk-based score + severity band for a set of signal nodes (mirrors _risk_score / _risk_severity).
-function scoreIncident(nodes, tactics) {
-  const base = nodes.reduce((sum, n) => sum + (SEVERITY_POINTS[n.severity] ?? 0), 0)
-  const late = tactics.some((t) => LATE_STAGES.has(t))
-  const risk = Math.round(base * (1 + 0.25 * (tactics.length - 1) + (late ? 0.5 : 0)))
-  let severity = 'LOW'
-  if (risk >= 160 || (late && tactics.length >= 3)) severity = 'CRITICAL'
-  else if (risk >= 80) severity = 'HIGH'
-  else if (risk >= 40) severity = 'MEDIUM'
-  return { risk, severity, late }
-}
-
 // Build the attack-chain graph from the events the agent actually linked: the alert and the
 // related events it pulled with get_related_events. Each node is a signal tagged with its MITRE
-// tactic/technique and severity; the nodes are grouped into kill-chain lanes and scored as an
-// incident so the view can show a single event as a weak signal, not a full-blown alert.
+// tactic/technique and severity; assembleChain() groups them into kill-chain lanes and scores
+// them as an incident so the view shows a single event as a weak signal, not a full-blown alert.
 function buildChain(apiInv) {
   const step = apiInv.steps.find((s) => s.toolName === 'get_related_events')
   const data = step?.toolOutput?.data
-  if (!data?.alert) return { window: '', nodes: [], edges: [], lanes: [], incident: null }
+  if (!data?.alert) return assembleChain([])
   const events = [data.alert, ...(data.related_events ?? [])]
   const seen = new Set()
   const unique = events
     .filter((e) => e && e.alertId && !seen.has(e.alertId) && seen.add(e.alertId))
     .sort((a, b) => String(a.eventTime ?? '').localeCompare(String(b.eventTime ?? '')))
-  if (!unique.length) return { window: '', nodes: [], edges: [], lanes: [], incident: null }
+  if (!unique.length) return assembleChain([])
   const nodes = unique.map((e) => ({
     id: e.alertId,
     alertId: e.alertId,
@@ -182,27 +155,7 @@ function buildChain(apiInv) {
     evidence: step?.toolOutput?.evidence_id ?? null,
     traceStep: step?.stepNo ?? null,
   }))
-  const edges = nodes.slice(1).map((n, i) => [nodes[i].id, n.id])
-
-  // Distinct tactics in kill-chain order -> lanes.
-  const tactics = [...new Set(nodes.map((n) => n.tactic).filter(Boolean))]
-    .sort((a, b) => stageRank(a) - stageRank(b))
-  const lanes = tactics.map((tactic) => ({
-    tactic,
-    stage: stageRank(tactic) + 1,
-    nodes: nodes.filter((n) => n.tactic === tactic),
-  }))
-  const isIncident = nodes.length >= MIN_INCIDENT_SIGNALS && tactics.length >= MIN_INCIDENT_TACTICS
-  const { risk, severity } = scoreIncident(nodes, tactics)
-  const incident = {
-    isIncident,
-    actor: nodes[0].principal,
-    riskScore: risk,
-    severity,
-    tactics,
-    signalCount: nodes.length,
-  }
-  return { window: `${nodes[0].time} → ${nodes.at(-1).time} UTC, ${nodes[0].date}`, nodes, edges, lanes, incident }
+  return assembleChain(nodes, { window: `${nodes[0].time} → ${nodes.at(-1).time} UTC, ${nodes[0].date}` })
 }
 
 // Maps a GET /investigations/{id} response onto the investigation shape the FA2 screens

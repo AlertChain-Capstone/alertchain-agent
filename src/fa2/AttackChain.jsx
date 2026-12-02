@@ -49,7 +49,7 @@ function IncidentHeader({ incident, window }) {
 }
 
 export default function AttackChain({ inv, onViewInTrace }) {
-  const chain = inv.chain
+  const chain = inv.chain ?? { window: '', nodes: [], edges: [], lanes: [], incident: null }
   const { lanes = [], nodes = [], incident } = chain
   const [selectedId, setSelectedId] = useState(
     nodes.find((n) => n.alertId === inv.alertId)?.id ?? nodes[0]?.id ?? null)
