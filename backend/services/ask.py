@@ -4,9 +4,9 @@ import json
 import re
 from collections.abc import Iterator
 from itertools import islice
-from typing import Any
+from typing import Any, Protocol
 
-from infra.bedrock import BedrockClient, ModelTurn
+from infra.bedrock import ModelTurn
 from services.incidents import IncidentQueryService
 
 MAX_QUESTION_LENGTH = 1000
@@ -97,8 +97,12 @@ def _grounded_answer(turn: ModelTurn, context: dict[str, dict[str, str]]) -> dic
     return {"kind": "answer", "text": "\n".join(lines), "citations": citations}
 
 
+class AskGateway(Protocol):
+    def converse(self, system: str, messages: list[dict[str, Any]]) -> ModelTurn: ...
+
+
 class AskService:
-    def __init__(self, incidents: IncidentQueryService, gateway: BedrockClient):
+    def __init__(self, incidents: IncidentQueryService, gateway: AskGateway):
         self._incidents = incidents
         self._gateway = gateway
 

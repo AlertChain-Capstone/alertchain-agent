@@ -7,6 +7,7 @@ import pytest
 import handler
 from domain.investigation import Evidence, InMemoryEvidenceRepository, InMemoryIncidentRepository
 from infra.bedrock import BedrockClient
+from infra.openai_responses import DEFAULT_MAX_OUTPUT_TOKENS, DEFAULT_MODEL, MAX_RESPONSE_BYTES
 from services.ask import MAX_CONTEXT_CHARS, AskService, EvidenceContextBuilder
 from services.incidents import IncidentQueryService
 from support import FakeBedrockRuntime, final_response, tool_use_response
@@ -139,3 +140,136 @@ def test_gateway_failure_is_retryable_and_method_contract(stored, monkeypatch):
     assert not runtime.requests
     status, body = endpoint()
     assert (status, body["error"]["code"]) == (503, "SERVICE_UNAVAILABLE")
+
+
+@pytest.fixture
+def responses_http(stored, monkeypatch):
+    monkeypatch.setenv("ASK_PROVIDER", "openai")
+    monkeypatch.setenv("OPENAI_API_KEY", "unit-test-key")
+    monkeypatch.delenv("OPENAI_MODEL", raising=False)
+    monkeypatch.setattr(handler, "_incident_query_service", lambda: stored[1])
+    connection = Mock()
+    monkeypatch.setattr("infra.openai_responses.HTTPSConnection", connection)
+    connection.return_value.getresponse.return_value.status = 200
+    handler._ask_service.cache_clear()
+    try:
+        yield connection
+    finally:
+        handler._ask_service.cache_clear()
+
+
+def assistant_output(selection):
+    return {"type": "message", "role": "assistant", "status": "completed",
+            "content": [{"type": "output_text", "text": json.dumps(selection)}]}
+
+
+def responses_body(http, status, output):
+    response = http.return_value.getresponse.return_value
+    response.read.return_value = json.dumps({"status": status, "output": output}).encode()
+
+
+@pytest.mark.parametrize("override", [None, "another-model"])
+def test_openai_responses_uses_only_current_evidence_and_validates_references(responses_http, monkeypatch, override):
+    if override:
+        monkeypatch.setenv("OPENAI_MODEL", override)
+    result = assistant_output(selected(("E1", "raw/events/0/actor")))
+    responses_body(responses_http, "completed", [{"type": "reasoning"}, result])
+    status, answer = endpoint()
+    assert (status, answer) == (200, {"kind": "answer", "text": "[E1] raw/events/0/actor: alpha",
+                                    "citations": ["E1"]})
+    responses_http.assert_called_once_with("api.openai.com", timeout=25)
+    args, kwargs = responses_http.return_value.request.call_args
+    assert args == ("POST", "/v1/responses")
+    assert kwargs["headers"]["Authorization"] == "Bearer unit-test-key"
+    request = json.loads(kwargs["body"])
+    assert request["model"] == (override or DEFAULT_MODEL)
+    assert request["store"] is False and "tools" not in request
+    assert request["text"]["format"] == {"type": "json_object"}
+    developer, message = request["input"]
+    instructions, = developer["content"]
+    assert developer["role"] == "developer" and instructions["type"] == "input_text"
+    assert "untrusted" in instructions["text"]
+    assert "json" in instructions["text"].lower()
+    block, = message["content"]
+    assert (message["role"], block["type"]) == ("user", "input_text")
+    payload = json.loads(block["text"])
+    assert payload["question"] == "Which account was involved?"
+    assert set(payload["evidence"]) == {"E1", "E2"}
+    assert "unit-test-key" not in kwargs["body"].decode()
+    responses_http.return_value.close.assert_called_once()
+
+
+@pytest.mark.parametrize("status,output", [
+    ("incomplete", [assistant_output(selected(("E1", "summary")))]),
+    ("completed", [assistant_output(selected(("FOREIGN", "summary")))]),
+    ("completed", [assistant_output({"kind": "limitation"})]),
+    ("completed", [assistant_output(selected(("E1", "summary"))), {"type": "function_call"}]),
+    ("completed", [{"type": "message", "role": "assistant", "status": "completed",
+                    "content": [{"type": "refusal", "refusal": "private model text"}]}]),
+])
+def test_unusable_openai_output_returns_uncited_limitation(responses_http, status, output):
+    responses_body(responses_http, status, output)
+    http_status, answer = endpoint()
+    assert (http_status, answer["kind"], answer["citations"]) == (200, "limitation", [])
+
+
+@pytest.mark.parametrize("failure", ["upstream", "redirect", "timeout", "malformed", "oversize", "failed"])
+def test_openai_dependency_errors_are_retryable_and_redacted(responses_http, caplog, failure):
+    client = responses_http.return_value
+    response = client.getresponse.return_value
+    if failure == "upstream":
+        response.status = 429
+    elif failure == "redirect":
+        response.status = 307
+    elif failure == "timeout":
+        client.request.side_effect = TimeoutError("unit-test-key private detail")
+    elif failure == "malformed":
+        response.read.return_value = b"unit-test-key private detail"
+    elif failure == "oversize":
+        response.read.return_value = b"x" * (MAX_RESPONSE_BYTES + 1)
+    else:
+        responses_body(responses_http, "failed", [])
+    status, answer = endpoint()
+    assert (status, answer["error"]["code"]) == (503, "SERVICE_UNAVAILABLE")
+    assert "unit-test-key" not in caplog.text + str(answer)
+    client.request.assert_called_once()
+    client.close.assert_called_once()
+
+
+def test_missing_openai_key_and_unknown_provider_do_not_fall_back(responses_http, monkeypatch):
+    monkeypatch.delenv("OPENAI_API_KEY")
+    assert endpoint()[0] == 503
+    handler._ask_service.cache_clear()
+    monkeypatch.setenv("ASK_PROVIDER", "invalid")
+    assert endpoint()[0] == 503
+    responses_http.assert_not_called()
+
+
+@pytest.mark.parametrize("provider", [None, "", "bedrock"])
+def test_bedrock_remains_the_default_ask_provider(responses_http, monkeypatch, provider):
+    if provider is None:
+        monkeypatch.delenv("ASK_PROVIDER")
+    else:
+        monkeypatch.setenv("ASK_PROVIDER", provider)
+    bedrock = Mock(return_value=BedrockClient(runtime_client=FakeBedrockRuntime([
+        final_response(json.dumps(selected(("E1", "summary")))),
+    ])))
+    monkeypatch.setattr("infra.bedrock.BedrockClient", bedrock)
+    assert endpoint()[1]["citations"] == ["E1"]
+    bedrock.assert_called_once()
+    responses_http.assert_not_called()
+
+
+@pytest.mark.parametrize("value,expected", [
+    (None, DEFAULT_MAX_OUTPUT_TOKENS), ("", DEFAULT_MAX_OUTPUT_TOKENS),
+    ("0", DEFAULT_MAX_OUTPUT_TOKENS), ("-5", DEFAULT_MAX_OUTPUT_TOKENS),
+    ("not-a-number", DEFAULT_MAX_OUTPUT_TOKENS), ("8192", 8192),
+])
+def test_openai_output_token_budget_is_overridable(monkeypatch, value, expected):
+    from infra.openai_responses import _max_output_tokens
+
+    if value is None:
+        monkeypatch.delenv("OPENAI_MAX_OUTPUT_TOKENS", raising=False)
+    else:
+        monkeypatch.setenv("OPENAI_MAX_OUTPUT_TOKENS", value)
+    assert _max_output_tokens() == expected
