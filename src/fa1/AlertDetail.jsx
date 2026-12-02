@@ -66,7 +66,7 @@ export default function AlertDetail({ alertId, onBack, onInvestigate, onOpenInci
       <section>
         <p className="fa1-breadcrumb">Alerts &amp; Sources / Alerts</p>
         <h1 ref={headingRef} tabIndex={-1}>Alert no longer available</h1>
-        {client.mock && <p className="fa1-demo">Inception prototype — fictional data and simulated connections</p>}
+        {client.mock && <p className="fa1-demo">Prototype — fictional data and simulated connections</p>}
         {demoControl}
         <button type="button" onClick={onBack}>Back to alerts</button>
       </section>
@@ -112,7 +112,7 @@ export default function AlertDetail({ alertId, onBack, onInvestigate, onOpenInci
         {incidentId && <span className="fa1-badge fa1-badge-warning">In {incidentId}</span>}
       </div>
       <p className="fa1-description">{alert.source} · <time dateTime={alert.occurredAt}>{timestamp}</time></p>
-      {client.mock && <p className="fa1-demo">Inception prototype — fictional data and simulated connections</p>}
+      {client.mock && <p className="fa1-demo">Prototype — fictional data and simulated connections</p>}
       {demoControl}
 
       <div className="fa1-actions">

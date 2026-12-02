@@ -36,7 +36,7 @@ export function answerQuestion(incident, question, scenario = 'normal') {
     return { kind: 'limitation', text: 'The available stored evidence cannot support an answer. No factual conclusion or citation was produced.' }
   }
   const answer = incident.answers.find((item) => normalize(item.question) === normalize(question))
-  if (!answer) return { kind: 'limitation', text: 'This Inception prototype has no canned answer for that question. Try a suggested question about this incident; no answer has been inferred.' }
+  if (!answer) return { kind: 'limitation', text: 'This prototype has no canned answer for that question. Try a suggested question about this incident; no answer has been inferred.' }
   const citations = scenario === 'invalid' ? ['INVALID'] : answer.citations
   if (!citations.length || citations.some((id) => !resolveEvidence(incident, id))) {
     return { kind: 'limitation', text: 'A verifiable answer could not be produced. The candidate answer had invalid citations and was withheld.' }

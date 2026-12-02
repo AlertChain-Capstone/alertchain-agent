@@ -20,7 +20,7 @@ export default function StartInvestigation({ headingRef, investigations, scenari
       {live ? (
         <p className="fa1-demo">Live mode — investigations run on the AlertChain agent (Amazon Bedrock)</p>
       ) : (
-        <p className="fa1-demo">Inception prototype — fictional data and a simulated agent (no AWS or Bedrock calls)</p>
+        <p className="fa1-demo">Prototype — fictional data and a simulated agent (no AWS or Bedrock calls)</p>
       )}
       {startError && <div className="fa2-banner fa2-banner-danger" role="alert"><p>{startError}</p></div>}
 

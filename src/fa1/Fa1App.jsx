@@ -158,7 +158,7 @@ export default function Fa1App({ onInvestigate, onOpenIncident, route, active })
 
           <p className="fa1-demo">
             {view === 'sources' || alertApi.mock
-              ? 'Inception prototype — fictional data and simulated connections'
+              ? 'Prototype — fictional data and simulated connections'
               : 'Live alerts'}
           </p>
 

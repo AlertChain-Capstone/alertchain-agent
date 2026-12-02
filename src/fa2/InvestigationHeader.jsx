@@ -93,7 +93,7 @@ export default function InvestigationHeader({
         Alert {alert.id} · {alert.eventName} · principal {alert.principal} · {alert.resource} · Severity {alert.severity} · {formatDateTime(alert.occurredAt)}
       </p>
       <p className="fa1-demo">
-        {live ? 'Live investigation from the AlertChain agent' : 'Inception prototype — fictional data and a simulated agent'} · max {inv.maxSteps ?? config.maxSteps} reasoning steps
+        {live ? 'Live investigation from the AlertChain agent' : 'Prototype — fictional data and a simulated agent'} · max {inv.maxSteps ?? config.maxSteps} reasoning steps
       </p>
 
       <nav className="fa2-tabs" aria-label="Investigation views">

@@ -44,7 +44,7 @@ export default function Fa3App({ route, active }) {
         : route.view === 'list' ? <IncidentList state={list} setState={setList} />
         : <IncidentScreen key={id} id={id} ask={route.view === 'ask'} session={sessions[id] ?? emptySession}
             setSession={(next) => setSessions((current) => ({ ...current, [id]: next }))} />}
-      <footer className="fa3-footer">AlertChain Agent · Read-only AWS investigation{incidentsApi.mock && ' · Inception prototype'}</footer>
+      <footer className="fa3-footer">AlertChain Agent · Read-only AWS investigation{incidentsApi.mock && ' · Prototype'}</footer>
     </main>
   )
 }
