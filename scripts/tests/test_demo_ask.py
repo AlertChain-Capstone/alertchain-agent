@@ -1,6 +1,7 @@
 """Guard the paid Ask route at the demo's loopback HTTP boundary."""
 
 import json
+import os
 import sys
 import threading
 import unittest
@@ -57,3 +58,38 @@ class DemoServerTest(unittest.TestCase):
         self.ask_service.assert_not_called()
         self.assertEqual(self.request("POST", path + "/questions", question, headers)[0], 200)
         self.ask_service.return_value.ask.assert_called_once_with(self.incident_id, json.loads(question)["question"])
+
+
+class BuildFrontendTest(unittest.TestCase):
+    def test_builds_in_live_mode_with_a_minimal_env(self):
+        captured = {}
+
+        def fake_run(cmd, **kwargs):
+            captured.update(cmd=cmd, env=kwargs.get("env"), cwd=kwargs.get("cwd"))
+
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "node_modules" / "vite").mkdir(parents=True)
+            # Secrets that must never be handed to the frontend build.
+            with patch.dict(os.environ, {"OPENAI_API_KEY": "secret", "ASK_PROVIDER": "openai"}), \
+                    patch.object(demo_ask, "ROOT", root), \
+                    patch.object(demo_ask.shutil, "which", return_value="node"), \
+                    patch.object(demo_ask.subprocess, "run", side_effect=fake_run):
+                demo_ask.build_frontend("OUT_DIR")
+
+        env, cmd = captured["env"], captured["cmd"]
+        # The built SPA must call the local server, not fall back to mock mode.
+        self.assertEqual(env["VITE_API_URL"], "/api")
+        self.assertEqual(env["VITE_USE_MOCK"], "false")
+        # The allowlisted env excludes server-only secrets.
+        self.assertNotIn("OPENAI_API_KEY", env)
+        self.assertNotIn("ASK_PROVIDER", env)
+        # No project .env files are read, and the output dir is the one requested.
+        self.assertIn("envDir: false", cmd[3])
+        self.assertEqual(cmd[-1], "OUT_DIR")
+        self.assertEqual(captured["cwd"], root)
+
+    def test_missing_node_toolchain_exits_cleanly(self):
+        with patch.object(demo_ask.shutil, "which", return_value=None):
+            with self.assertRaises(SystemExit):
+                demo_ask.build_frontend("OUT_DIR")

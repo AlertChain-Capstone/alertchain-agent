@@ -216,7 +216,7 @@ Run `python scripts/demo_ask.py` and open the loopback URL it prints. The defaul
 | Ask **Which AWS region was the request recorded in?** | The region is `ca-central-1`, from **DEMO-E2**. |
 | Ask **How many records were downloaded?** | The UI shows **Insufficient evidence**. Neither record contains a download count. |
 
-Stop the server with Ctrl+C. Each submission makes a billable model request. The demo runs without AWS credentials. To select this provider in another backend environment, set `ASK_PROVIDER=openai` and `OPENAI_API_KEY` on the server. You can override the model with `OPENAI_MODEL`. The shared investigation workflow continues to use its configured Bedrock model.
+Stop the server with Ctrl+C. Each submission makes a billable model request. The demo runs without AWS credentials. To select this provider in another backend environment, set `ASK_PROVIDER=openai` and `OPENAI_API_KEY` on the server. You can override the model with `OPENAI_MODEL`, and the output-token budget with `OPENAI_MAX_OUTPUT_TOKENS` (raise it if a reasoning model returns incomplete answers). The shared investigation workflow continues to use its configured Bedrock model.
 
 ## Current Limitations and Planned Work
 

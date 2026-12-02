@@ -7,7 +7,7 @@ import pytest
 import handler
 from domain.investigation import Evidence, InMemoryEvidenceRepository, InMemoryIncidentRepository
 from infra.bedrock import BedrockClient
-from infra.openai_responses import DEFAULT_MODEL, MAX_RESPONSE_BYTES
+from infra.openai_responses import DEFAULT_MAX_OUTPUT_TOKENS, DEFAULT_MODEL, MAX_RESPONSE_BYTES
 from services.ask import MAX_CONTEXT_CHARS, AskService, EvidenceContextBuilder
 from services.incidents import IncidentQueryService
 from support import FakeBedrockRuntime, final_response, tool_use_response
@@ -258,3 +258,18 @@ def test_bedrock_remains_the_default_ask_provider(responses_http, monkeypatch, p
     assert endpoint()[1]["citations"] == ["E1"]
     bedrock.assert_called_once()
     responses_http.assert_not_called()
+
+
+@pytest.mark.parametrize("value,expected", [
+    (None, DEFAULT_MAX_OUTPUT_TOKENS), ("", DEFAULT_MAX_OUTPUT_TOKENS),
+    ("0", DEFAULT_MAX_OUTPUT_TOKENS), ("-5", DEFAULT_MAX_OUTPUT_TOKENS),
+    ("not-a-number", DEFAULT_MAX_OUTPUT_TOKENS), ("8192", 8192),
+])
+def test_openai_output_token_budget_is_overridable(monkeypatch, value, expected):
+    from infra.openai_responses import _max_output_tokens
+
+    if value is None:
+        monkeypatch.delenv("OPENAI_MAX_OUTPUT_TOKENS", raising=False)
+    else:
+        monkeypatch.setenv("OPENAI_MAX_OUTPUT_TOKENS", value)
+    assert _max_output_tokens() == expected

@@ -9,6 +9,15 @@ from infra.bedrock import LLMGatewayError, ModelTurn
 
 DEFAULT_MODEL = "gpt-6.2-sol"
 MAX_RESPONSE_BYTES = 256 * 1024
+DEFAULT_MAX_OUTPUT_TOKENS = 2048
+
+
+def _max_output_tokens() -> int:
+    """Output-token budget, overridable with OPENAI_MAX_OUTPUT_TOKENS. A reasoning model spends
+    this budget on reasoning too, so a larger value may be needed to avoid an 'incomplete'
+    response. Invalid or non-positive overrides fall back to the default."""
+    raw = os.environ.get("OPENAI_MAX_OUTPUT_TOKENS", "").strip()
+    return int(raw) if raw.isdigit() and int(raw) > 0 else DEFAULT_MAX_OUTPUT_TOKENS
 
 
 class OpenAIAskClient:
@@ -27,7 +36,7 @@ class OpenAIAskClient:
                 for message in messages
             ],
             "store": False,
-            "max_output_tokens": 2048,
+            "max_output_tokens": _max_output_tokens(),
             "text": {"format": {"type": "json_object"}},
         }
         # A fixed HTTPS origin with no redirects keeps authorization on the API host.
