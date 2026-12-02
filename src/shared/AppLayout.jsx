@@ -22,7 +22,7 @@ function NavIcon({ name }) {
   )
 }
 
-export default function AppLayout({ activeArea, children }) {
+export default function AppLayout({ activeArea, children, signOut }) {
   const { pathname } = useLocation()
   const contentId = activeArea ? `${activeArea}-content` : 'app-content'
   return (
@@ -68,10 +68,10 @@ export default function AppLayout({ activeArea, children }) {
                 strokeLinecap="round"><path d="M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16zM21 21l-4.35-4.35" /></svg>
               <span>Search alerts, incidents, actors…</span>
             </div>
-            <span className="app-user">
+            {signOut ? <button type="button" onClick={signOut}>Sign out</button> : <span className="app-user">
               <span className="app-avatar" aria-hidden="true">SA</span>
               <span className="app-user-name">SOC Analyst<small>security@alertchain</small></span>
-            </span>
+            </span>}
           </header>
           <div className="app-content-wrap">{children}</div>
         </div>

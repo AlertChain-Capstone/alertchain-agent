@@ -1,4 +1,5 @@
 import fixtures from '../mock/fa1.json' with { type: 'json' }
+import { sandboxFetch } from './sandboxFetch.js'
 
 const viteEnv = import.meta.env ?? {}
 export const DEMO_REFERENCE_TIME = '2026-10-17T16:00:00Z'
@@ -55,7 +56,7 @@ function checkAbort(signal) {
 }
 
 export class AlertApiClient {
-  constructor({ env = viteEnv, fetchImpl = (...args) => globalThis.fetch(...args),
+  constructor({ env = viteEnv, fetchImpl = sandboxFetch,
     mockAlerts = fixtures.alerts, now = () => new Date().toISOString() } = {}) {
     this.mock = isMockMode(env)
     this.baseUrl = apiUrl(env)

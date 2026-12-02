@@ -14,6 +14,7 @@
     "test:optional": "node tests/optional-areas.mjs"
   },
   "dependencies": {
+    "oidc-client-ts": "3.5.0",
     "react": "^19.2.8",
     "react-dom": "^19.2.8",
     "react-router": "^7.18.4"

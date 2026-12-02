@@ -33,7 +33,8 @@ export default function LiveAsk({ incident, session, setSession }) {
       if (!controller.signal.aborted) setSession({ question, submittedQuestion: text, response: answer })
     } catch (err) {
       if (!controller.signal.aborted) {
-        setError(err.status === 404 ? 'This incident is no longer available.' : 'Could not load an answer. Try again.')
+        if (err.completionUnknown) setError(`${err.message} Sending the question again starts a new request.`)
+        else setError(err.status === 404 ? 'This incident is no longer available.' : 'Could not load an answer. Try again.')
       }
     } finally {
       if (!controller.signal.aborted) setPending(false)
