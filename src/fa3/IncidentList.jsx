@@ -40,7 +40,7 @@ export default function IncidentList({ state, setState }) {
         : <section className="fa3-card fa3-table-card" aria-label="Incident results">
           <div className="fa3-table-scroll" tabIndex={0} role="region" aria-label="Incident table">
             <table><thead><tr><th>Incident</th><th>Severity</th><th>Status</th><th>Recorded time (UTC)</th></tr></thead>
-              <tbody>{read.data.incidents.map((incident) => <tr key={incident.id}><td><Link to={`/incidents/${encodeURIComponent(incident.id)}`}><span className="fa3-mono">{incident.id}</span><strong>{incident.title}</strong></Link>{incident.demoOnly && <small>Additional FA3 demo fixture</small>}</td><td><Badge value={incident.severity} /></td><td><Badge value={incident.status} /></td><td>{incidentTime(incident)}</td></tr>)}</tbody>
+              <tbody>{read.data.incidents.map((incident) => <tr key={incident.id}><td><Link to={`/incidents/${encodeURIComponent(incident.id)}`}><span className="fa3-mono">{incident.id}</span><strong>{incident.title}</strong></Link>{incident.demoOnly && <small>Additional demo record</small>}</td><td><Badge value={incident.severity} /></td><td><Badge value={incident.status} /></td><td>{incidentTime(incident)}</td></tr>)}</tbody>
             </table>
           </div>
           <div className="fa3-pagination"><p role="status">Showing {start + 1}–{start + read.data.incidents.length} of {total} incidents</p><div><button disabled={page === 1} onClick={() => setState({ ...state, page: page - 1 })}>Previous</button><span>Page {page} of {pages}</span><button disabled={page === pages} onClick={() => setState({ ...state, page: page + 1 })}>Next</button></div></div>

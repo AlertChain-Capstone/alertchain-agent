@@ -65,6 +65,23 @@ def rate(num: int, den: int) -> str:
     return f"{num}/{den} = {num / den:.0%}" if den else "n/a (0 alerts)"
 
 
+def print_incident_summary(events, todo: list[dict]) -> None:
+    """Show how the single-event signals correlate into incidents (the enterprise view:
+    a lone action is a weak signal; an incident is a sequence across MITRE tactics)."""
+    from ingestion.correlation import correlate_alerts
+
+    alerts = [a for a in (events.get_alert(t["alert_id"]) for t in todo) if a]
+    incidents = correlate_alerts(alerts)
+    correlated = {s["alert_id"] for inc in incidents for s in inc.as_dict()["signals"]}
+    isolated = len(alerts) - len(correlated)
+    print(f"\nCorrelation: {len(alerts)} signals -> {len(incidents)} incident(s); "
+          f"{isolated} isolated signal(s) not escalated into an incident.")
+    for inc in incidents:
+        d = inc.as_dict()
+        print(f"  [{d['severity']:<8} risk {d['risk_score']:>3}] {d['actor']}: "
+              f"{' -> '.join(d['tactics'])} ({len(d['signals'])} signals)")
+
+
 def score(results: list[dict]) -> dict[str, Any]:
     """Two verdict rules: 'incident' (incident created) and 'flagged' (incident or escalation)."""
     report: dict[str, Any] = {}
@@ -170,9 +187,10 @@ def main(argv: list[str] | None = None) -> int:
     meter = CountingBedrock(bedrock)
     llm = BedrockClient(BedrockSettings(model_id=args.model_id, region=args.region),
                         runtime_client=meter)
+    events_repo = DynamoDBSecurityEventRepository(dynamodb.Table(args.alerts_table))
     runtime, incidents = build_evaluation_runtime(
         llm,
-        DynamoDBSecurityEventRepository(dynamodb.Table(args.alerts_table)),
+        events_repo,
         DynamoDBActorBaselineRepository(dynamodb.Table(args.baselines_table)),
     )
 
@@ -193,6 +211,7 @@ def main(argv: list[str] | None = None) -> int:
 
     report = score(results)
     print_report(report, results, truth)
+    print_incident_summary(events_repo, todo)
 
     cost = meter.in_tokens / 1e6 * args.price_in + meter.out_tokens / 1e6 * args.price_out
     usage = {"bedrock_calls": meter.calls, "input_tokens": meter.in_tokens,

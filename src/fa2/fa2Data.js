@@ -1,6 +1,7 @@
 // FA2 data helpers. FA1 alert fixtures are read here and never modified.
 import fa1 from '../mock/fa1.json'
 import fa2 from '../mock/fa2.json'
+import { assembleChain } from './killchain.js'
 
 export const config = {
   referenceTime: fa2.referenceTime,
@@ -61,6 +62,53 @@ const TECHNIQUES = {
   'UnauthorizedAccess:IAMUser/InstanceCredentialExfiltration.OutsideAWS': 'T1078.004 Valid Accounts: Cloud Accounts',
 }
 
+// The MITRE tactic the alert's own event belongs to (used to anchor the kill chain).
+const SEV_UP = { Low: 'LOW', Medium: 'MEDIUM', High: 'HIGH', Critical: 'CRITICAL' }
+const TACTIC_BY_EVENT = {
+  StopLogging: 'Defense Evasion', DeleteTrail: 'Defense Evasion',
+  CreateAccessKey: 'Persistence', CreateUser: 'Persistence', CreateLoginProfile: 'Persistence',
+  AttachUserPolicy: 'Privilege Escalation',
+  PutBucketPolicy: 'Exfiltration', ModifySnapshotAttribute: 'Exfiltration',
+  GetSecretValue: 'Credential Access', GetParameters: 'Credential Access', ConsoleLogin: 'Credential Access',
+  'UnauthorizedAccess:IAMUser/InstanceCredentialExfiltration.OutsideAWS': 'Credential Access',
+  'UnauthorizedAccess:EC2/SSHBruteForce': 'Credential Access',
+  'Recon:IAMUser/UserPermissions': 'Discovery',
+  DescribeParameters: 'Discovery', ListSecrets: 'Discovery',
+}
+// Plausible earlier signals by the same actor that the agent correlates ahead of the alert.
+const PRECURSORS = [
+  { event: 'DescribeParameters', tactic: 'Discovery', technique: 'T1526 Cloud Service Discovery', severity: 'LOW', resource: 'SSM Parameter Store', min: 14, signal: 'Lists parameter names (enumeration).' },
+  { event: 'GetSecretValue', tactic: 'Credential Access', technique: 'T1555.006 Cloud Secrets', severity: 'MEDIUM', resource: 'secret: prod/db-master', min: 9, signal: 'Reads the plaintext value of a secret.' },
+  { event: 'CreateAccessKey', tactic: 'Persistence', technique: 'T1098.001 Additional Cloud Credentials', severity: 'HIGH', resource: 'IAM user: svc-backup', min: 4, signal: 'Creates access keys for a different IAM user than the caller.' },
+]
+
+// Synthesize the correlated kill chain for a mock investigation: a few earlier signals by the
+// same actor leading up to the alert, scored as an incident (mirrors the live view's buildChain).
+export function buildMockChain(alert) {
+  if (!alert || !alert.occurredAt) return assembleChain([])
+  const base = new Date(alert.occurredAt)
+  const iso = (min) => new Date(base.getTime() - min * 60000).toISOString()
+  const alertTactic = TACTIC_BY_EVENT[alert.eventName] ?? 'Defense Evasion'
+  const actor = alert.principal
+  const preNodes = PRECURSORS
+    .filter((p) => p.tactic !== alertTactic && p.event !== alert.eventName)
+    .map((p, i) => ({
+      id: `S${i + 1}`, alertId: `${alert.id}·s${i + 1}`, time: formatTime(iso(p.min)),
+      date: iso(p.min).slice(0, 10), event: p.event, principal: actor, resource: p.resource,
+      severity: p.severity, tactic: p.tactic, technique: p.technique, signal: p.signal,
+      why: `Same actor (${actor}) shortly before the alert — ${p.tactic}.`, evidence: null, traceStep: null,
+    }))
+  const alertNode = {
+    id: 'N1', alertId: alert.id, time: formatTime(alert.occurredAt),
+    date: String(alert.occurredAt).slice(0, 10), event: alert.eventName, principal: actor,
+    resource: alert.resource, severity: SEV_UP[alert.severity] ?? 'MEDIUM', tactic: alertTactic,
+    technique: TECHNIQUES[alert.eventName] ?? null, signal: alert.summary ?? null,
+    why: 'The alert under investigation.', evidence: 'E1', traceStep: 2,
+  }
+  const nodes = [...preNodes, alertNode]
+  return assembleChain(nodes, { window: `${nodes[0].time} → ${alertNode.time} UTC, ${alertNode.date}` })
+}
+
 const NEXT_STEPS = {
   PutBucketPolicy: (alert) => [
     { text: `Remove any public access from ${alert.resource}`, action: { kind: 'copy', label: 'Copy CLI command', value: `aws s3api delete-bucket-policy --bucket ${alert.resource}` } },
@@ -91,7 +139,7 @@ export function buildRunPlan(alert) {
     { kind: 'cloudtrail', decision: `Find everything ${alert.principal} did around ${t}`, why: 'Related calls show what else the principal touched.', tool: 'AWS CloudTrail', query: `LookupEvents Username=${alert.principal}, last 24 hours`, result: `5 events, including ${alert.eventName} at ${t}.`, evidence: ['E1'], links: [{ label: `${alert.id} ${alert.eventName} event`, alertId: alert.id, available: alert.rawEvent != null }] },
     { kind: 'baseline', decision: `Check whether ${alert.principal} normally does this`, why: 'A first-time action is more suspicious.', tool: 'AWS CloudTrail', query: `LookupEvents Username=${alert.principal} EventName=${alert.eventName}, last 90 days`, result: '0 earlier events in 90 days.', evidence: ['E2'] },
     { kind: 'guardduty', decision: 'Check GuardDuty findings in the same window', why: 'GuardDuty may have seen related behaviour.', tool: 'Amazon GuardDuty', query: 'ListFindings, last 24 hours', result: 'No related findings.', evidence: [] },
-    { kind: 'correlate', decision: 'Link the events into an attack chain', why: 'Correlate anything related within 24 h.', tool: 'Correlation rules', query: 'correlate(E1, E2, window=24h)', result: 'Only one event – no chain.', evidence: ['E1'] },
+    { kind: 'correlate', decision: 'Link the events into an attack chain', why: 'Correlate anything related within 24 h.', tool: 'Correlation rules', query: 'correlate(E1, E2, window=24h)', result: 'Linked the related events into a kill chain across multiple MITRE tactics.', evidence: ['E1'] },
     { kind: 'verdict', decision: 'Write the verdict and next steps', why: 'The analyst needs a decision and concrete actions.', tool: 'Amazon Bedrock', query: 'summarize(evidence=E1–E2)', result: '', evidence: ['E1', 'E2'] },
   ]
   const evidenceByStep = {
@@ -116,7 +164,11 @@ export function buildRunPlan(alert) {
 
 function hydrate(raw) {
   if (raw.status !== 'running') {
-    return { ...raw, ticks: Object.fromEntries((raw.resolution?.done ?? []).map((id) => [id, 'done'])), skipReasons: raw.resolution?.skipped ?? {} }
+    return {
+      ...raw, chain: buildMockChain(alertById(raw.alertId)),
+      ticks: Object.fromEntries((raw.resolution?.done ?? []).map((id) => [id, 'done'])),
+      skipReasons: raw.resolution?.skipped ?? {},
+    }
   }
   const alert = alertById(raw.alertId)
   const plan = buildRunPlan(alert)
@@ -127,7 +179,7 @@ function hydrate(raw) {
     trace: plan.steps.slice(0, done).map((step, i) => ({ ...step, n: i + 1 })),
     evidence: [plan.evidenceByStep.cloudtrail],
     nextSteps: [], ticks: {}, skipReasons: {},
-    chain: { window: `${formatTime(alert.occurredAt)} → now, 2026-10-17`, nodes: [plan.node], edges: [] },
+    chain: buildMockChain(alert),
   }
 }
 
@@ -141,7 +193,7 @@ export function newInvestigation(alert, id, scenario) {
     id, alertId: alert.id, incidentId: null, status: scenario === 'bedrock' ? 'paused' : 'running',
     startedAt: config.referenceTime, finishedAt: null, plan, cursor: 0, scenario,
     trace: [], evidence: [], nextSteps: [], ticks: {}, skipReasons: {},
-    chain: { window: `${formatTime(alert.occurredAt)} → now, 2026-10-17`, nodes: [], edges: [] },
+    chain: assembleChain([]),
   }
 }
 
@@ -157,14 +209,14 @@ export function advance(inv) {
   const next = { ...inv, cursor: inv.cursor + 1, trace: [...inv.trace, traced] }
   const ev = !failed && inv.plan.evidenceByStep[step.kind]
   if (ev) next.evidence = [...inv.evidence, ev]
-  if (step.kind === 'cloudtrail' && !failed) next.chain = { ...inv.chain, nodes: [inv.plan.node] }
+  // When the CloudTrail lookup succeeds, the related events become a correlated kill chain.
+  if (step.kind === 'cloudtrail' && !failed) next.chain = buildMockChain(alertById(inv.alertId))
   if (step.kind === 'verdict') {
     Object.assign(next, inv.plan.final, { status: 'done', finishedAt: config.referenceTime })
     if (inv.trace.some((s) => s.failed)) {
       next.confidence = Math.max(60, next.confidence - 8)
       next.summary = next.summary.replace('(E1, E2)', '(E2 – the CloudTrail query in step 2 failed, so the agent is less sure)')
     }
-    if (next.chain.nodes.length === 0) next.chain = { ...next.chain, nodes: [{ ...inv.plan.node, traceStep: null }] }
   }
   return next
 }

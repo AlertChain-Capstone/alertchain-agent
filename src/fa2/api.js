@@ -2,13 +2,14 @@
 // Mock mode (the inception prototype's simulated agent) is used when VITE_USE_MOCK=true,
 // or when no VITE_API_BASE_URL is configured, so local dev and e2e tests keep working.
 import { requestJson } from '../shared/http.js'
+import { assembleChain } from './killchain.js'
 export { ApiError } from '../shared/http.js'
 
 const viteEnv = import.meta.env ?? {}
 
 export const POLL_INTERVAL_MS = 2000
 // Matches StepLimiter's DEFAULT_MAX_STEPS in backend/agent/step_limiter.py.
-export const LIVE_MAX_STEPS = 6
+export const LIVE_MAX_STEPS = 10
 const MAX_POLL_FAILURES = 3
 
 // FA1 accepts VITE_API_URL or VITE_API_BASE_URL; FA2 must agree, or the Investigate
@@ -123,17 +124,19 @@ function ymd(iso) {
 }
 
 // Build the attack-chain graph from the events the agent actually linked: the alert and the
-// related events it pulled with get_related_events, each a node tagged with its MITRE technique.
+// related events it pulled with get_related_events. Each node is a signal tagged with its MITRE
+// tactic/technique and severity; assembleChain() groups them into kill-chain lanes and scores
+// them as an incident so the view shows a single event as a weak signal, not a full-blown alert.
 function buildChain(apiInv) {
   const step = apiInv.steps.find((s) => s.toolName === 'get_related_events')
   const data = step?.toolOutput?.data
-  if (!data?.alert) return { window: '', nodes: [], edges: [] }
+  if (!data?.alert) return assembleChain([])
   const events = [data.alert, ...(data.related_events ?? [])]
   const seen = new Set()
   const unique = events
     .filter((e) => e && e.alertId && !seen.has(e.alertId) && seen.add(e.alertId))
     .sort((a, b) => String(a.eventTime ?? '').localeCompare(String(b.eventTime ?? '')))
-  if (!unique.length) return { window: '', nodes: [], edges: [] }
+  if (!unique.length) return assembleChain([])
   const nodes = unique.map((e) => ({
     id: e.alertId,
     alertId: e.alertId,
@@ -142,6 +145,9 @@ function buildChain(apiInv) {
     event: e.eventName ?? 'event',
     principal: e.principal ?? '—',
     resource: e.resource ?? '—',
+    tactic: e.detection?.tactic ?? null,
+    severity: (e.severity ?? '').toUpperCase() || null,
+    signal: e.detection?.signal ?? null,
     technique: e.detection ? `${e.detection.technique_id} ${e.detection.technique}` : null,
     why: e.alertId === apiInv.alertId
       ? 'The alert under investigation.'
@@ -149,8 +155,7 @@ function buildChain(apiInv) {
     evidence: step?.toolOutput?.evidence_id ?? null,
     traceStep: step?.stepNo ?? null,
   }))
-  const edges = nodes.slice(1).map((n, i) => [nodes[i].id, n.id])
-  return { window: `${nodes[0].time} → ${nodes.at(-1).time} UTC, ${nodes[0].date}`, nodes, edges }
+  return assembleChain(nodes, { window: `${nodes[0].time} → ${nodes.at(-1).time} UTC, ${nodes[0].date}` })
 }
 
 // Maps a GET /investigations/{id} response onto the investigation shape the FA2 screens

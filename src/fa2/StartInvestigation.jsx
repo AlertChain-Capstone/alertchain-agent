@@ -20,7 +20,7 @@ export default function StartInvestigation({ headingRef, investigations, scenari
       {live ? (
         <p className="fa1-demo">Live mode — investigations run on the AlertChain agent (Amazon Bedrock)</p>
       ) : (
-        <p className="fa1-demo">Inception prototype — fictional data and a simulated agent (no AWS or Bedrock calls)</p>
+        <p className="fa1-demo">Prototype — fictional data and a simulated agent (no AWS or Bedrock calls)</p>
       )}
       {startError && <div className="fa2-banner fa2-banner-danger" role="alert"><p>{startError}</p></div>}
 
@@ -37,7 +37,7 @@ export default function StartInvestigation({ headingRef, investigations, scenari
       <section className="fa1-card fa2-section" aria-labelledby="fa2-alerts-title">
         <div className="fa1-card-heading">
           <h2 id="fa2-alerts-title">Alerts</h2>
-          <span className="fa1-muted">{live ? 'From the alert store' : 'From FA1'} · alerts below {config.severityThreshold} severity ask for confirmation</span>
+          <span className="fa1-muted">{live ? 'From the alert store' : 'From the alert feed'} · alerts below {config.severityThreshold} severity ask for confirmation</span>
         </div>
         <div className="fa1-table-wrapper">
           <table className="fa1-table fa2-table">

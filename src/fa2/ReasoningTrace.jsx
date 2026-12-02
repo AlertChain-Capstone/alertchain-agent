@@ -107,10 +107,18 @@ export default function ReasoningTrace({ inv, filter, focusStep, onClearFilter }
               <div className="fa2-step-body">
                 <div className="fa2-step-head">
                   <strong>Step {step.n}: {step.decision}</strong>
-                  {step.failed && <span className="fa1-badge fa1-badge-danger">Failed</span>}
+                  {step.tool && <span className="fa2-tool-chip">{step.tool}</span>}
+                  {step.failed
+                    ? <span className="fa2-outcome fa2-outcome-failed">Step failed</span>
+                    : step.evidence?.length
+                      ? <span className="fa2-outcome fa2-outcome-ok">Evidence {step.evidence.join(', ')}</span>
+                      : null}
                 </div>
-                <p className="fa1-muted">Why: {step.why} · Tool: {step.tool}</p>
+                <p className="fa1-muted">Why: {step.why}</p>
                 <p>{step.result}</p>
+                {step.failed && (
+                  <p className="fa2-failed-note">The agent recorded the denial and kept going — the final verdict does not depend on this step.</p>
+                )}
                 <button type="button" className="fa2-link" aria-expanded={expanded.has(step.n)} onClick={() => toggle(step.n)}>
                   {expanded.has(step.n) ? 'Hide details' : 'Show query, raw result and evidence'}
                 </button>
