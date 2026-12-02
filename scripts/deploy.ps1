@@ -35,7 +35,7 @@ if ($accountId -cne $ExpectedAccountId) {
 
 Write-Host "Deploying account=$accountId region=$Region stack=$StackName"
 $templatePath = Join-Path (Split-Path -Parent $PSScriptRoot) 'template.yaml'
-& sam deploy --template-file $templatePath --stack-name $StackName --region $Region --capabilities CAPABILITY_IAM --resolve-s3 --confirm-changeset --no-fail-on-empty-changeset
+& sam deploy --template-file $templatePath --stack-name $StackName --region $Region --capabilities CAPABILITY_IAM --resolve-s3 --parameter-overrides BedrockModelId=us.anthropic.claude-haiku-4-5-20251001-v1:0 --confirm-changeset --no-fail-on-empty-changeset
 if ($LASTEXITCODE -ne 0) {
     throw "sam deploy failed with exit code $LASTEXITCODE."
 }

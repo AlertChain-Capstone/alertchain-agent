@@ -18,14 +18,14 @@ ROOT = Path(__file__).resolve().parents[2]
 SPEC = importlib.util.spec_from_file_location("floci_model_defaults", ROOT / "scripts/floci-j11.py")
 LOCAL = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(LOCAL)
-MODEL = "us.amazon.nova-micro-v1:0"
+MODEL = "us.anthropic.claude-haiku-4-5-20251001-v1:0"
 
 
 class ModelTemplateTest(unittest.TestCase):
     def test_model_endpoints_routes_and_exact_iam_scope(self):
         template = yaml_parse((ROOT / "template.yaml").read_text())
         self.assertEqual(template["Parameters"]["BedrockModelId"]["Default"], MODEL)
-        self.assertEqual(LOCAL.build_parser().parse_args(["deploy"]).bedrock_model_id, MODEL)
+        self.assertEqual(LOCAL.build_parser().parse_args(["deploy"]).bedrock_model_id, "us.amazon.nova-micro-v1:0")
         self.assertEqual(LOCAL.REGION, "us-east-2")
         variables = template["Resources"]["BackendFunction"]["Properties"]["Environment"]["Variables"]
         self.assertEqual(variables["BEDROCK_MODEL_ID"], {"Ref": "BedrockModelId"})
@@ -36,12 +36,14 @@ class ModelTemplateTest(unittest.TestCase):
         policies = template["Resources"]["BackendExecutionRole"]["Properties"]["Policies"]
         policy = next(p for p in policies if p["PolicyName"] == "AgentInvokeBedrock")
         statements = policy["PolicyDocument"]["Statement"]
-        self.assertEqual(len(statements), 1)
-        self.assertEqual(statements[0]["Action"], ["bedrock:InvokeModel"])
-        expected = {f"arn:${{AWS::Partition}}:bedrock:${{AWS::Region}}:${{AWS::AccountId}}:inference-profile/{MODEL}"}
-        expected.update(f"arn:${{AWS::Partition}}:bedrock:{region}::foundation-model/amazon.nova-micro-v1:0"
-                        for region in ("us-east-1", "us-east-2", "us-west-2"))
-        self.assertEqual({r["Fn::Sub"] for r in statements[0]["Resource"]}, expected)
+        profile = {"Fn::Sub": f"arn:${{AWS::Partition}}:bedrock:${{AWS::Region}}:${{AWS::AccountId}}:inference-profile/{MODEL}"}
+        destinations = [{"Fn::Sub": f"arn:${{AWS::Partition}}:bedrock:{region}::foundation-model/{MODEL[3:]}"}
+                        for region in ("us-east-1", "us-east-2", "us-west-2")]
+        self.assertEqual(statements, [
+            {"Effect": "Allow", "Action": ["bedrock:InvokeModel"], "Resource": profile},
+            {"Effect": "Allow", "Action": ["bedrock:InvokeModel"], "Resource": destinations,
+             "Condition": {"StringEquals": {"bedrock:InferenceProfileArn": profile}}},
+        ])
         source = copy.deepcopy(template)
         source["Resources"]["BackendFunction"]["Properties"]["CodeUri"] = "s3://offline-placeholder/backend.zip"
         params = {k: v["Default"] for k, v in source["Parameters"].items()}

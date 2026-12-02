@@ -355,13 +355,13 @@ variables: those variables are public frontend configuration. No .env file is re
 To return to mock mode, set `VITE_USE_MOCK=true` and restart/rebuild. An explicit live request
 failure never falls back to fixtures. Invalid successful responses also remain errors. Sources
 and monitored-event editing remain simulated regardless of FA1 alert mode and retain their
-prototype labels. The existing Floci frontend deploy script forces mock mode; it is unchanged
-and is not evidence of live integration.
+prototype labels. The Floci frontend deploy script defaults to the local backend. Pass `-Mock` for fixtures.
 
 List filters run on the server in live mode. The client translates severity labels and time
 ranges into API values. A filter change freezes one reference time and resets page to one;
 page changes, Retry, and detail/back navigation retain that window. A full refresh resets
-the list filters/page to their defaults. All time omits `from`
+the list filters/page to their defaults. Clear filters also returns to page one, clears search,
+severity, source and status, and restores Last 24 hours. Select All time to browse older rows. All time omits `from`
 but retains the reference-time upper bound, matching the prototype's exclusion of future
 events. Mock mode uses `2026-10-17T16:00:00Z` and the existing fixtures/scenarios. Empty lists,
 filtered-empty results, transient errors, and a page that became out of range have distinct

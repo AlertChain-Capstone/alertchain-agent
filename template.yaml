@@ -10,8 +10,8 @@ Parameters:
     Description: Opt the existing rule into read-only management events when a logging trail covers the region.
   BedrockModelId:
     Type: String
-    Default: us.amazon.nova-micro-v1:0
-    Description: Intended Nova Micro US inference profile; requires cross-Region permissions and is blocked for this single-Region managed project.
+    Default: us.anthropic.claude-haiku-4-5-20251001-v1:0
+    Description: AWS sandbox US inference profile. Floci supplies its local stub model separately.
   DynamoDBEndpointUrl:
     Type: String
     Default: ''
@@ -250,13 +250,16 @@ Resources:
               - Effect: Allow
                 Action:
                   - bedrock:InvokeModel
+                Resource: !Sub arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/us.anthropic.claude-haiku-4-5-20251001-v1:0
+              - Effect: Allow
+                Action: [bedrock:InvokeModel]
                 Resource:
-                  # Non-streaming Converse needs InvokeModel on the profile and each
-                  # destination model. These declarations do not override project SCPs.
-                  - !Sub arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/us.amazon.nova-micro-v1:0
-                  - !Sub arn:${AWS::Partition}:bedrock:us-east-1::foundation-model/amazon.nova-micro-v1:0
-                  - !Sub arn:${AWS::Partition}:bedrock:us-east-2::foundation-model/amazon.nova-micro-v1:0
-                  - !Sub arn:${AWS::Partition}:bedrock:us-west-2::foundation-model/amazon.nova-micro-v1:0
+                  - !Sub arn:${AWS::Partition}:bedrock:us-east-1::foundation-model/anthropic.claude-haiku-4-5-20251001-v1:0
+                  - !Sub arn:${AWS::Partition}:bedrock:us-east-2::foundation-model/anthropic.claude-haiku-4-5-20251001-v1:0
+                  - !Sub arn:${AWS::Partition}:bedrock:us-west-2::foundation-model/anthropic.claude-haiku-4-5-20251001-v1:0
+                Condition:
+                  StringEquals:
+                    bedrock:InferenceProfileArn: !Sub arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/us.anthropic.claude-haiku-4-5-20251001-v1:0
         - PolicyName: AgentSelfInvoke
           PolicyDocument:
             Version: '2012-10-17'
