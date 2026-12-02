@@ -741,3 +741,30 @@
   box-shadow: 0 0 0 1px var(--fa1-blue);
   background: var(--accent-soft);
 }
+
+/* ---- Reasoning trace: enterprise timeline ---- */
+.fa2-trace { position: relative; }
+.fa2-trace-step { position: relative; }
+/* vertical connector rail behind the step numbers */
+.fa2-trace-step::before {
+  content: ''; position: absolute; left: 15px; top: 0; bottom: 0; width: 2px;
+  background: var(--border);
+}
+.fa2-trace-step:first-child::before { top: 28px; }
+.fa2-trace-step:last-child::before { bottom: auto; height: 28px; }
+.fa2-step-number { position: relative; z-index: 1; box-shadow: 0 0 0 4px var(--surface); }
+.fa2-trace-failed .fa2-step-number { box-shadow: 0 0 0 4px var(--surface), 0 0 0 6px var(--sev-critical-soft); }
+
+.fa2-tool-chip {
+  padding: 2px 9px; border: 1px solid var(--border); border-radius: 999px;
+  background: var(--surface-2); color: var(--text-muted); font-size: 11px; font-weight: 600;
+}
+.fa2-outcome { padding: 2px 9px; border-radius: 999px; font-size: 11px; font-weight: 700; }
+.fa2-outcome-ok { background: var(--accent-soft); color: var(--accent-bright); }
+.fa2-outcome-failed { background: var(--sev-critical-soft); color: var(--sev-critical); }
+
+.fa2-failed-note {
+  margin: 8px 0 0; padding: 9px 12px; border-left: 3px solid var(--sev-critical);
+  border-radius: 0 8px 8px 0; background: var(--sev-critical-soft);
+  color: var(--text-muted); font-size: 13px; line-height: 1.5;
+}
