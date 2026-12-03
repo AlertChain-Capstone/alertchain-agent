@@ -11,5 +11,15 @@ const proxy = target ? {
 // https://vite.dev/config/
 export default defineConfig({
   plugins: [react()],
+  ...(process.env.VITE_SANDBOX_LOGIN === 'true' && {
+    envDir: false,
+    envPrefix: [],
+    define: {
+      'import.meta.env.VITE_SANDBOX_LOGIN': JSON.stringify('true'),
+      'import.meta.env.VITE_API_URL': JSON.stringify('/api'),
+      'import.meta.env.VITE_API_BASE_URL': JSON.stringify('/api'),
+      'import.meta.env.VITE_USE_MOCK': JSON.stringify('false'),
+    },
+  }),
   server: { proxy },
 })

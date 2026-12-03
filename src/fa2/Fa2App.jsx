@@ -142,7 +142,9 @@ export default function Fa2App({ ref, route, active }) {
       open(id, { tab: 'trace', notice: { kind: 'started' } })
       followLive(id)
     } catch (err) {
-      setStartError(`Could not start an investigation for ${alert.id}: ${err.message}`)
+      setStartError(err.completionUnknown
+        ? `Investigation for ${alert.id}: ${err.message} Check for an existing run before submitting again.`
+        : `Could not start an investigation for ${alert.id}: ${err.message}`)
       // Started from an FA1 alert page, the error would otherwise appear on a hidden screen.
       setView({ name: 'home' })
     } finally {

@@ -47,7 +47,7 @@ def validate_bedrock_model(model_id, real_bedrock=False):
         raise ValueError(f"Nova Micro in {REGION} requires the {DEFAULT_BEDROCK_MODEL_ID} inference profile")
     if real_bedrock and model_id.startswith(("us.", "eu.", "apac.", "global.")):
         raise ValueError(
-            "Real Bedrock deployment blocked: this managed project forbids cross-Region inference. "
+            "Real Bedrock deployment blocked: the Floci real-credential workflow blocks cross-Region profiles. "
             "The intended Nova Micro profile is configuration only; no credentials were exported "
             "and no local or AWS deployment was started."
         )
@@ -206,7 +206,7 @@ class Floci:
 
     def deploy(self, origin, bedrock_profile=None, bedrock_model_id=DEFAULT_BEDROCK_MODEL_ID):
         # The model ID is harmless for the explicit Floci stub; real profile use
-        # must retain the managed project's existing cross-Region safety boundary.
+        # remains outside the AWS sandbox Lambda approval.
         validate_bedrock_model(bedrock_model_id, real_bedrock=bool(bedrock_profile))
         bedrock = self.bedrock_parameters(bedrock_profile)
         parsed = urlparse(origin)
@@ -454,7 +454,7 @@ def build_parser():
     parser.add_argument("--bedrock-profile",
                         help="AWS profile whose credentials the Floci Lambda uses for real Bedrock calls")
     parser.add_argument("--bedrock-model-id", default=DEFAULT_BEDROCK_MODEL_ID,
-                        help="Intended model/profile ID; real cross-Region profiles remain blocked for this project")
+                        help="Intended model/profile ID; real cross-Region profiles are blocked by the Floci helper")
     parser.add_argument("--alert-ids", help="Comma-separated IDs from an already-passed J10 smoke run")
     return parser
 

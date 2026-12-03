@@ -1,0 +1,120 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: Invite-only AlertChain sandbox web application in Ohio.
+Resources:
+  Site:
+    Type: AWS::ApiGatewayV2::Api
+    Properties:
+      Name: alertchain-sandbox-web
+      ProtocolType: HTTP
+  Stage:
+    Type: AWS::ApiGatewayV2::Stage
+    Properties:
+      ApiId: !Ref Site
+      StageName: '$default'
+      AutoDeploy: true
+  Pool:
+    Type: AWS::Cognito::UserPool
+    Properties:
+      UserPoolTier: LITE
+      UsernameAttributes: [email]
+      AutoVerifiedAttributes: [email]
+      AdminCreateUserConfig: {AllowAdminCreateUserOnly: true}
+      MfaConfiguration: 'ON'
+      EnabledMfas: [SOFTWARE_TOKEN_MFA]
+  Domain:
+    Type: AWS::Cognito::UserPoolDomain
+    Properties:
+      UserPoolId: !Ref Pool
+      Domain: !Sub 'alertchain-${Site}'
+      ManagedLoginVersion: 1
+  Client:
+    Type: AWS::Cognito::UserPoolClient
+    Properties:
+      UserPoolId: !Ref Pool
+      GenerateSecret: false
+      SupportedIdentityProviders: [COGNITO]
+      AllowedOAuthFlowsUserPoolClient: true
+      AllowedOAuthFlows: [code]
+      AllowedOAuthScopes: [openid]
+      CallbackURLs: [!Sub 'https://${Site}.execute-api.${AWS::Region}.amazonaws.com/']
+      LogoutURLs: [!Sub 'https://${Site}.execute-api.${AWS::Region}.amazonaws.com/']
+      AccessTokenValidity: 15
+      IdTokenValidity: 15
+      RefreshTokenValidity: 1
+      TokenValidityUnits: {AccessToken: minutes, IdToken: minutes, RefreshToken: days}
+      PreventUserExistenceErrors: ENABLED
+  Authorizer:
+    Type: AWS::ApiGatewayV2::Authorizer
+    Properties:
+      ApiId: !Ref Site
+      Name: sandbox-users
+      AuthorizerType: JWT
+      IdentitySource: ['$request.header.Authorization']
+      JwtConfiguration:
+        Audience: [!Ref Client]
+        Issuer: !Sub 'https://cognito-idp.${AWS::Region}.amazonaws.com/${Pool}'
+  Logs:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      RetentionInDays: 7
+  Web:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: ../../dist/sandbox-web.zip
+      Runtime: python3.12
+      Handler: web.handler
+      MemorySize: 256
+      Timeout: 29
+      LoggingConfig: {LogGroup: !Ref Logs}
+      Environment:
+        Variables:
+          CLIENT_ID: !Ref Client
+          ISSUER: !Sub 'https://cognito-idp.${AWS::Region}.amazonaws.com/${Pool}'
+          LOGIN_DOMAIN: !Sub 'https://${Domain}.auth.${AWS::Region}.amazoncognito.com'
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action: execute-api:Invoke
+              Resource:
+                - 'arn:aws:execute-api:us-east-2:281466185607:d0495uwdyh/$default/GET/health'
+                - 'arn:aws:execute-api:us-east-2:281466185607:d0495uwdyh/$default/GET/alerts'
+                - 'arn:aws:execute-api:us-east-2:281466185607:d0495uwdyh/$default/GET/alerts/*'
+                - 'arn:aws:execute-api:us-east-2:281466185607:d0495uwdyh/$default/GET/incidents'
+                - 'arn:aws:execute-api:us-east-2:281466185607:d0495uwdyh/$default/GET/incidents/*'
+                - 'arn:aws:execute-api:us-east-2:281466185607:d0495uwdyh/$default/GET/investigations/*'
+                - 'arn:aws:execute-api:us-east-2:281466185607:d0495uwdyh/$default/POST/investigations'
+                - 'arn:aws:execute-api:us-east-2:281466185607:d0495uwdyh/$default/POST/incidents/*/questions'
+  Integration:
+    Type: AWS::ApiGatewayV2::Integration
+    Properties:
+      ApiId: !Ref Site
+      IntegrationType: AWS_PROXY
+      IntegrationUri: !GetAtt Web.Arn
+      PayloadFormatVersion: '2.0'
+      TimeoutInMillis: 30000
+  PublicAssets:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref Site
+      RouteKey: '$default'
+      Target: !Sub 'integrations/${Integration}'
+  PrivateApi:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref Site
+      RouteKey: 'ANY /api/{proxy+}'
+      Target: !Sub 'integrations/${Integration}'
+      AuthorizerId: !Ref Authorizer
+      AuthorizationType: JWT
+      AuthorizationScopes: [openid]
+  InvokeWeb:
+    Type: AWS::Lambda::Permission
+    Properties:
+      Action: lambda:InvokeFunction
+      FunctionName: !Ref Web
+      Principal: apigateway.amazonaws.com
+      SourceArn: !Sub 'arn:${AWS::Partition}:execute-api:${AWS::Region}:${AWS::AccountId}:${Site}/*'
+Outputs:
+  SiteUrl: {Value: !Sub 'https://${Site}.execute-api.${AWS::Region}.amazonaws.com/'}
+  UserPoolId: {Value: !Ref Pool}

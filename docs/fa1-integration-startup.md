@@ -83,8 +83,8 @@ unconditionally rejects `us.`, `eu.`, `apac.` and `global.` model IDs whenever
 service. It does not discover project policy or lift the block in another account.
 It also rejects the bare `amazon.nova-micro-v1:0` ID. This restriction is unchanged.
 
-An environment/policy decision and a separately reviewed implementation change
-would be required before enabling the intended real profile. Changing accounts,
+Approval for the AWS sandbox Lambda covers the Haiku US profile. A real-profile
+Floci deployment would export credentials into the emulator and remains a separate workflow. Changing accounts,
 logging in again, or selecting another Region does not remove the helper's guard.
 There is no automatic Lite fallback. See [local setup](local-setup.md) for the
 future integration boundary; do not use the old real-profile commands as startup steps.

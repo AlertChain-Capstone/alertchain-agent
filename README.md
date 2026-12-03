@@ -282,7 +282,7 @@ if ($LASTEXITCODE -ne 0) {
 $packageOutput = python -B scripts/floci-j11.py package
 if ($LASTEXITCODE -ne 0) { throw 'Local backend packaging failed.' }
 $packagedTemplate = $packageOutput[-1]
-aws --endpoint-url http://127.0.0.1:4566 --region us-east-2 cloudformation deploy --template-file $packagedTemplate --stack-name alertchain-local --parameter-overrides DynamoDBEndpointUrl=http://host.docker.internal:4566 BedrockEndpointUrl=http://host.docker.internal:4566 --capabilities CAPABILITY_IAM --no-fail-on-empty-changeset
+aws --endpoint-url http://127.0.0.1:4566 --region us-east-2 cloudformation deploy --template-file $packagedTemplate --stack-name alertchain-local --parameter-overrides BedrockModelId=us.amazon.nova-micro-v1:0 DynamoDBEndpointUrl=http://host.docker.internal:4566 BedrockEndpointUrl=http://host.docker.internal:4566 --capabilities CAPABILITY_IAM --no-fail-on-empty-changeset
 if ($LASTEXITCODE -ne 0) { throw 'Local stack deployment failed; inspect the error before continuing.' }
 aws --endpoint-url http://127.0.0.1:4566 --region us-east-2 cloudformation describe-stacks --stack-name alertchain-local --query 'Stacks[0].StackStatus' --output text
 aws --endpoint-url http://127.0.0.1:4566 --region us-east-2 apigatewayv2 get-apis

@@ -27,7 +27,9 @@ roles, may already permit other routes. Review effective permissions if the sand
 must be limited to exactly these three people. Keep model-backed routes outside
 the tester grant while cross-Region inference remains pending.
 
-## First deployment and verification
+## First deployment and verification (historical Nova configuration)
+
+For the proposed Haiku update to the existing stack, use [the integration review](aws-haiku-integration-review.md).
 
 1. Use the approved `alertchain` profile in account `281466185607`, region
    `us-east-2`. From a clean PowerShell session with the login-capable CLI first

@@ -2,6 +2,7 @@
 // Mock mode (the inception prototype's simulated agent) is used when VITE_USE_MOCK=true,
 // or when no VITE_API_BASE_URL is configured, so local dev and e2e tests keep working.
 import { requestJson } from '../shared/http.js'
+import { sandboxFetch } from '../shared/sandboxFetch.js'
 import { assembleChain } from './killchain.js'
 export { ApiError } from '../shared/http.js'
 
@@ -36,7 +37,7 @@ function sleep(ms, signal) {
 
 export function createInvestigationsApi({
   baseUrl = apiBaseUrl(),
-  fetchImpl = (...args) => globalThis.fetch(...args),
+  fetchImpl = sandboxFetch,
   wait = sleep,
 } = {}) {
   const root = baseUrl.replace(/\/+$/, '')

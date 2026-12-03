@@ -109,15 +109,9 @@ substitute; that substitute is not part of the normal running deployment.
 The intended US Micro profile can route across Regions. The existing helper
 unconditionally rejects model IDs beginning `us.`, `eu.`, `apac.` or `global.` when
 `--bedrock-profile` is supplied, before credential export or service calls. It also
-rejects the bare `amazon.nova-micro-v1:0` identifier. The guard represents the
-project's restriction; it does not query AWS policy, detect account capabilities,
-or automatically allow a profile in a different environment. This behavior is unchanged.
-
-Enabling the intended real profile would require an environment/policy decision
-and a separately reviewed implementation change. Logging in again, switching
-accounts, or selecting another Region does not remove the current guard. This
-guide does not supply a real-profile startup command or an alternative model to
-bypass the restriction.
+rejects the bare `amazon.nova-micro-v1:0` identifier. The AWS sandbox is approved to use Haiku in Ohio, Virginia and Oregon through its
+Lambda execution role. Floci's real-credential path is separate. Its cross-region
+guard stays in place, and the local stub continues to use the Nova profile ID.
 
 The existing real-model integration uses Bedrock Runtime Converse, separate
 profile-exported credentials and a public HTTPS endpoint; those requests can incur

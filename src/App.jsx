@@ -5,7 +5,7 @@ import { areas, routeTable } from './shared/areas.js'
 
 const modules = import.meta.glob('./fa[123]/routes.jsx', { eager: true, import: 'default' })
 
-function Application() {
+function Application({ signOut }) {
   const location = useLocation()
   const navigate = useNavigate()
   const fa2 = useRef(null)
@@ -14,7 +14,7 @@ function Application() {
 
   // Keep each area's state across navigation. Missing team folders are optional.
   return (
-    <AppLayout activeArea={activeArea}>
+    <AppLayout activeArea={activeArea} signOut={signOut}>
       {areas.map((area) => {
         const Component = modules[`./${area.id}/routes.jsx`]?.Component
         const active = activeArea === area.id
@@ -53,6 +53,6 @@ function Application() {
   )
 }
 
-export default function App() {
-  return <HashRouter><Application /></HashRouter>
+export default function App({ signOut }) {
+  return <HashRouter><Application signOut={signOut} /></HashRouter>
 }

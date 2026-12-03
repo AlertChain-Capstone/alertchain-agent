@@ -42,7 +42,7 @@ def test_real_cross_region_profile_is_blocked_before_export_or_service_calls(mod
     instance = local.Floci.__new__(local.Floci)
     instance.bedrock_parameters = Mock(side_effect=AssertionError("must not export credentials"))
     instance.aws = Mock(side_effect=AssertionError("must not contact a service"))
-    with pytest.raises(ValueError, match="managed project forbids cross-Region"):
+    with pytest.raises(ValueError, match="Floci real-credential workflow blocks cross-Region"):
         instance.deploy("http://127.0.0.1:5182", "alertchain", model)
     instance.bedrock_parameters.assert_not_called()
     instance.aws.assert_not_called()
