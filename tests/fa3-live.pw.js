@@ -190,3 +190,26 @@ test('a previously grounded answer is withheld when the refreshed report loses i
   await expect(page.getByRole('heading', { name: 'Evidence unavailable' })).toBeVisible()
   await expect(page.getByText(answer.text)).toHaveCount(0)
 })
+
+test('compares live incident evidence against a local reference file', async ({ page }) => {
+  const names = ['ListSecrets', 'DescribeParameters', 'GetParameters']
+  const alerts = names.map((eventName, i) => ({ alertId: `A${i}`, source: 'AWS CloudTrail',
+    principal: 'audit-role', eventName, eventTime: `2026-11-17T12:0${i}:00Z` }))
+  const evidence = { ...report.evidence[0], raw: { output: { alert: alerts[0], related_events: alerts.slice(1) } } }
+  await mockIncidents(page, () => response({ ...report, evidence: [evidence] }))
+  await page.goto(`/#/incidents/${report.id}`)
+  const panel = page.getByRole('region', { name: 'Have we seen this sequence before?' })
+  await expect(panel.getByRole('button', { name: 'Try a sample sequence' })).toHaveCount(0)
+  const picker = panel.getByLabel('Reference captures (JSON)')
+  const events = alerts.map((e, i) => ({ ...e, id: `old-${i}`, eventTime: e.eventTime.replace('-17T', '-10T') }))
+  const rows = [{ id: 'Prior maintenance', label: 'benign', events }]
+  await picker.setInputFiles({ name: 'reference.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(rows)) })
+  await expect(panel.getByText('1 of 1')).toBeVisible()
+  await expect(panel.getByText('No eligible captures', { exact: true })).toBeVisible()
+  await panel.getByText('View matching sessions (1)').click()
+  await panel.getByText('Prior maintenance · Routine').click()
+  await expect(panel.getByText(/old-2/)).toBeVisible()
+  await picker.setInputFiles({ name: 'broken.json', mimeType: 'application/json', buffer: Buffer.from('broken') })
+  await expect(panel.getByRole('alert')).toHaveText('This file is not valid JSON.')
+  await expect(panel.getByText('1 of 1')).toHaveCount(0)
+})

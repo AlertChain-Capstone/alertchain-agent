@@ -11,6 +11,7 @@ SCRIPTS = Path(__file__).resolve().parents[2] / "scripts"
 sys.path.insert(0, str(SCRIPTS))
 
 import evaluate  # noqa: E402
+import export_sequence_history  # noqa: E402
 import load_baselines  # noqa: E402
 import replay  # noqa: E402
 import run_stratus  # noqa: E402
@@ -38,6 +39,23 @@ def ct_record(event_id, name, source, params, ua, ip="198.51.100.7", error=None)
 def lookup_doc(records):
     return {"Events": [{"EventId": r["eventID"], "EventName": r["eventName"],
                         "CloudTrailEvent": json.dumps(r)} for r in records]}
+
+
+def test_sequence_export_keeps_capture_labels_and_only_the_fields_needed_for_matching(data_dirs):
+    rows, _ = export_sequence_history.build_history(replay.attack_records() + replay.benign_records())
+    assert {row["label"] for row in rows} == {"malicious", "benign"}
+    attack = next(row for row in rows if row["label"] == "malicious")
+    assert [e["eventName"] for e in attack["events"]] == ["StopLogging"]
+    for row in rows:
+        for event in row["events"]:
+            assert set(event) == {"id", "eventName", "principal", "eventTime"}
+            assert event["principal"].startswith("Actor ")
+
+
+def test_sequence_export_rejects_overlapping_recordings(data_dirs):
+    event, truth = replay.attack_records()[0]
+    with pytest.raises(ValueError, match="Overlapping captures"):
+        export_sequence_history.build_history([(event, truth), (event, {**truth, "source_file": "copy"})])
 
 
 @pytest.fixture
