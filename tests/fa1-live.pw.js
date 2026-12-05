@@ -90,6 +90,24 @@ test('list loading, failure, retry, filtered empty and no alerts states remain d
   expect(calls.at(-1).url.searchParams.has('from')).toBe(false)
 })
 
+for (const [scenario, createdAt, expectedCreationTime] of [
+  ['present', '2026-11-30T16:05:26.939019Z', '2026-11-30 16:05:26.939 UTC'],
+  ['omitted', undefined, 'Not available'],
+  ['null', null, 'Not available'],
+]) {
+  test(`detail shows separate event and creation times when createdAt is ${scenario}`, async ({ page }) => {
+    await installApi(page, (path, url) => path === '/alerts/LIVE-1'
+      ? payload({ ...row(), occurredAt: '2026-11-30T16:00:00Z', createdAt })
+      : defaultReply(path, url))
+    await page.goto('/#/alerts/LIVE-1')
+    const detail = page.getByRole('region', { name: 'Normalized alert' })
+    const event = detail.getByText('Event time', { exact: true }).locator('+ dd')
+    const creation = detail.getByText('Creation time', { exact: true }).locator('+ dd')
+    await expect(event).toHaveText('2026-11-30 16:00:00 UTC')
+    await expect(creation).toHaveText(expectedCreationTime)
+  })
+}
+
 test('normalized details render first; optional reads fail and retry independently; raw JSON copies', async ({ page }) => {
   const detailsGate = deferred()
   let failRaw = true

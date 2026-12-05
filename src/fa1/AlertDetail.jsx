@@ -3,6 +3,13 @@ import AlertBadge from './AlertBadge'
 import { alertApi } from '../shared/api'
 import useApiRead from '../shared/useApiRead'
 
+function renderAlertTime(value) {
+  const millis = Date.parse(value)
+  if (!Number.isFinite(millis)) return null
+  const timestamp = new Date(millis).toISOString().replace('T', ' ').replace(/(?:\.000)?Z$/, ' UTC')
+  return <time dateTime={value}>{timestamp}</time>
+}
+
 export default function AlertDetail({ alertId, onBack, onInvestigate, onOpenIncident, client = alertApi }) {
   const headingRef = useRef(null)
   const [copyMessage, setCopyMessage] = useState('')
@@ -75,11 +82,12 @@ export default function AlertDetail({ alertId, onBack, onInvestigate, onOpenInci
 
   const hasRawEvent = raw.status === 'ready' && raw.data.rawEvent != null
   const json = hasRawEvent ? JSON.stringify(raw.data.rawEvent, null, 2) : ''
-  const timestamp = new Date(alert.occurredAt).toISOString().replace('T', ' ').replace('.000Z', ' UTC')
+  const eventTime = renderAlertTime(alert.occurredAt)
   const fields = [
     ['Source', alert.source],
     ['Event', alert.eventName],
-    ['Time', <time dateTime={alert.occurredAt}>{timestamp}</time>],
+    ['Event time', eventTime],
+    ['Creation time', renderAlertTime(alert.createdAt)],
     ['Principal', alert.principal],
     ['Access key', alert.accessKeyId],
     ['Source IP', alert.sourceIp],
@@ -111,7 +119,7 @@ export default function AlertDetail({ alertId, onBack, onInvestigate, onOpenInci
         <AlertBadge kind="status" value={alert.status} />
         {incidentId && <span className="fa1-badge fa1-badge-warning">In {incidentId}</span>}
       </div>
-      <p className="fa1-description">{alert.source} · <time dateTime={alert.occurredAt}>{timestamp}</time></p>
+      <p className="fa1-description">{alert.source} · {eventTime}</p>
       {client.mock && <p className="fa1-demo">Prototype — fictional data and simulated connections</p>}
       {demoControl}
 
