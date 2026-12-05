@@ -179,14 +179,29 @@ class AgentOrchestrator:
 
         Some models (notably Haiku) call submit_conclusion with the verdict written in prose and
         the tool arguments left empty; Bedrock does not enforce required tool fields, so that
-        empty call reaches here. When the core verdict fields are missing, ask the model to
-        resubmit with them filled (bounded by the StepLimiter) instead of escalating on the first
-        attempt. Returns (done, rejection_reason); done=False means a resubmit was requested."""
+        empty call reaches here. When any required field is missing -- including evidence_ids left
+        empty while the prose fields are filled -- ask the model to resubmit with them filled
+        (bounded by the StepLimiter) instead of escalating on the first attempt.
+        Returns (done, rejection_reason); done=False means a resubmit was requested."""
         self._add_step(inv, turn, tool_use, {"conclusion": tool_use.input})
         data = dict(tool_use.input)
-        core = ("summary", "severity", "confidence")
-        if retry and not all(data.get(field) for field in core):
-            missing = [field for field in core if not data.get(field)]
+        # Citations may be supplied directly as evidence_ids or implied by the attack_chain
+        # stages; accept either, then treat the merged list as the required citation field.
+        if not data.get("evidence_ids"):
+            data["evidence_ids"] = [eid for stage in data.get("attack_chain") or []
+                                    for eid in (stage.get("evidence_ids") or [])]
+        # The fields a usable, defensible verdict must carry. Haiku sometimes submits the prose
+        # fields (summary/severity/confidence) but leaves evidence_ids empty -- that is a partial
+        # call too, so include it here and ask the model to resubmit (bounded by the StepLimiter)
+        # rather than escalating on the first attempt.
+        required = {
+            "summary": data.get("summary"),
+            "severity": data.get("severity"),
+            "confidence": data.get("confidence"),
+            "evidence_ids": data.get("evidence_ids"),
+        }
+        if retry and not all(required.values()):
+            missing = [field for field, value in required.items() if not value]
             messages.append(turn.assistant_message)
             messages.append({"role": "user", "content": [{
                 "toolResult": {
@@ -203,9 +218,6 @@ class AgentOrchestrator:
 
         known_ids = set(evidence_ids)
         try:
-            if not data.get("evidence_ids"):
-                data["evidence_ids"] = [eid for stage in data.get("attack_chain") or []
-                                        for eid in stage["evidence_ids"]]
             validate_input(CONCLUSION_TOOL.input_schema, data)
             stage_schema = CONCLUSION_TOOL.input_schema["properties"]["attack_chain"]["items"]
             for stage in data.get("attack_chain", []):
