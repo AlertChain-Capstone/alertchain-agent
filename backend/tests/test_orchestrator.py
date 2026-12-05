@@ -204,17 +204,25 @@ def test_missing_top_level_citations_inherit_only_ids_cited_by_stages():
     assert inv.conclusion.evidence_ids == (EV2,)
 
 
-def test_uncited_structured_verdict_escalates_even_after_collecting_evidence():
+def test_uncited_structured_verdict_is_retried_then_escalates_naming_evidence_ids():
+    # A verdict with the prose fields filled but no citations is a partial call: the agent is asked
+    # to resubmit, and if it stays uncited it escalates naming evidence_ids (it used to escalate on
+    # the first attempt).
     runtime = FakeBedrockRuntime([
-        tool_use_response("get_related_events", {"alert_id": "A-1"}),
+        tool_use_response("get_related_events", {"alert_id": "A-1"}, "tu-1"),
         tool_use_response("submit_conclusion", {
             "summary": "Secret retrieval by an unbaselined role.",
             "severity": "HIGH", "confidence": "MEDIUM",
-            "attack_chain": [], "evidence_ids": []}),
+            "attack_chain": [], "evidence_ids": []}, "tu-2"),
+        tool_use_response("submit_conclusion", {
+            "summary": "Secret retrieval by an unbaselined role.",
+            "severity": "HIGH", "confidence": "MEDIUM",
+            "attack_chain": [], "evidence_ids": []}, "tu-3"),
     ])
-    inv = make_harness(runtime).run()
+    inv = make_harness(runtime, limiter_factory=lambda: StepLimiter(max_steps=3)).run()
 
     assert inv.status is InvestigationStatus.NEEDS_HUMAN_REVIEW
+    assert "evidence_ids" in inv.status_reason
     assert inv.conclusion is None
 
 
@@ -296,6 +304,45 @@ def test_evidence_ids_stay_unique_when_the_index_lags(monkeypatch):
 
     assert inv.status is InvestigationStatus.COMPLETED
     assert inv.conclusion.evidence_ids == (EV1, EV2, EV3)  # three unique ids despite the stale index
+
+
+def test_submit_conclusion_without_evidence_ids_is_retried_then_completes():
+    # Haiku's other partial-call mode: summary/severity/confidence filled but no citations at all.
+    # This used to skip the resubmit guard (only the prose fields were checked) and escalate on the
+    # first try with "field 'evidence_ids' needs at least 1 item(s)".
+    runtime = FakeBedrockRuntime([
+        tool_use_response("get_related_events", {"alert_id": "A-1"}, "tu-1"),
+        tool_use_response("submit_conclusion", {
+            "summary": "Snapshot shared externally by an unbaselined role.",
+            "severity": "CRITICAL", "confidence": "HIGH"}, "tu-2"),  # no evidence_ids, no chain
+        tool_use_response("submit_conclusion", {
+            "summary": "Snapshot shared externally by an unbaselined role.",
+            "severity": "CRITICAL", "confidence": "HIGH",
+            "attack_chain": [{"description": "Exfil prep", "evidence_ids": [EV1]}],
+            "evidence_ids": [EV1]}, "tu-3"),
+    ])
+    inv = make_harness(runtime).run()
+
+    assert inv.status is InvestigationStatus.COMPLETED
+    assert inv.conclusion.evidence_ids == (EV1,)
+    # The resubmit request names evidence_ids as the missing field.
+    assert runtime.requests[-1]["messages"][-1]["content"][0]["toolResult"]["status"] == "error"
+
+
+def test_evidence_ids_derived_from_attack_chain_completes_without_resubmit():
+    # Citations given only via the attack_chain stages are accepted: evidence_ids is filled from
+    # them, so this is a complete call and must not trigger a resubmit.
+    runtime = FakeBedrockRuntime([
+        tool_use_response("get_related_events", {"alert_id": "A-1"}, "tu-1"),
+        tool_use_response("submit_conclusion", {
+            "summary": "Snapshot shared externally.", "severity": "HIGH", "confidence": "MEDIUM",
+            "attack_chain": [{"description": "Exfil prep", "evidence_ids": [EV1]}]}, "tu-2"),
+    ])
+    inv = make_harness(runtime).run()
+
+    assert inv.status is InvestigationStatus.COMPLETED
+    assert inv.conclusion.evidence_ids == (EV1,)
+    assert [s.tool_name for s in inv.steps] == ["get_related_events", "submit_conclusion"]
 
 
 def test_malformed_answer_at_step_limit_cannot_request_repair():

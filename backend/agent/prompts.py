@@ -16,8 +16,10 @@ When you have gathered enough evidence, finish by calling the submit_conclusion 
   that support it
 - evidence_ids: every evidence_id you relied on
 Put the whole verdict in the submit_conclusion tool's arguments, never as plain text. Fill every
-field in the same tool call; an empty or partial submit_conclusion call (e.g. the verdict written
-in prose with empty arguments) is rejected and you will be asked to resubmit."""
+field in the same tool call, and ALWAYS include evidence_ids: list every evidence_id you relied on
+(at least one) and build the attack_chain stages from them. A submit_conclusion call that omits
+evidence_ids -- even if summary, severity and confidence are filled -- is a partial call: it is
+rejected and you will be asked to resubmit."""
 
 
 def initial_user_message(alert_id: str) -> str:

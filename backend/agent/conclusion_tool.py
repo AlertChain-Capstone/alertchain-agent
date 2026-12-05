@@ -28,8 +28,9 @@ class ConclusionTool:
     description = (
         "Submit your final verdict as this tool's arguments (summary, severity, confidence, "
         "attack_chain, evidence_ids) -- never as plain text. Call this exactly once, when you have "
-        "gathered enough evidence. Fill every field in this call; an empty or partial call is "
-        "rejected. Cite only evidence_ids returned by earlier tool calls."
+        "gathered enough evidence. Fill every field in this call, and always include evidence_ids "
+        "(at least one); a call that omits evidence_ids is partial and is rejected even if the "
+        "other fields are filled. Cite only evidence_ids returned by earlier tool calls."
     )
     input_schema: dict[str, Any] = {
         "type": "object",
