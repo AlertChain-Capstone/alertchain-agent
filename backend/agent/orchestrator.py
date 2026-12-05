@@ -74,9 +74,10 @@ class AgentOrchestrator:
         ]
 
         tools = [*self._registry.tools, CONCLUSION_TOOL]
+        last_reject: str | None = None
         while True:
             if reason := limiter.limit_reason():
-                inv.escalate(reason)
+                inv.escalate(last_reject or reason)
                 break
             try:
                 turn = self._llm.converse(SYSTEM_PROMPT, messages, tools)
@@ -90,8 +91,12 @@ class AgentOrchestrator:
             conclusion_use = next(
                 (tu for tu in turn.tool_uses if tu.name == SUBMIT_CONCLUSION), None)
             if conclusion_use is not None:
-                self._finish_structured(inv, turn, conclusion_use)
-                break
+                done, last_reject = self._finish_structured(
+                    inv, turn, conclusion_use, messages, retry=len(turn.tool_uses) == 1)
+                if done:
+                    break
+                self._investigations.save(inv)  # empty conclusion -> asked the model to resubmit
+                continue
 
             if turn.tool_uses:
                 messages.append(turn.assistant_message)
@@ -155,11 +160,35 @@ class AgentOrchestrator:
             }
         }
 
-    def _finish_structured(self, inv: Investigation, turn: ModelTurn, tool_use: ToolUse) -> None:
-        """Accept only citations explicitly supplied in the verdict or its stages."""
+    def _finish_structured(self, inv: Investigation, turn: ModelTurn, tool_use: ToolUse,
+                           messages: list[dict[str, Any]], retry: bool) -> tuple[bool, str | None]:
+        """Complete from a submit_conclusion call, accepting only citations it supplies.
+
+        Some models (notably Haiku) call submit_conclusion with the verdict written in prose and
+        the tool arguments left empty; Bedrock does not enforce required tool fields, so that
+        empty call reaches here. When the core verdict fields are missing, ask the model to
+        resubmit with them filled (bounded by the StepLimiter) instead of escalating on the first
+        attempt. Returns (done, rejection_reason); done=False means a resubmit was requested."""
         self._add_step(inv, turn, tool_use, {"conclusion": tool_use.input})
-        known_ids = {e.id for e in self._evidence.list_for_investigation(inv.id)}
         data = dict(tool_use.input)
+        core = ("summary", "severity", "confidence")
+        if retry and not all(data.get(field) for field in core):
+            missing = [field for field in core if not data.get(field)]
+            messages.append(turn.assistant_message)
+            messages.append({"role": "user", "content": [{
+                "toolResult": {
+                    "toolUseId": tool_use.tool_use_id,
+                    "status": "error",
+                    "content": [{"text": (
+                        f"Rejected: submit_conclusion was missing {missing}. Do not write the "
+                        "verdict as text. Call submit_conclusion once more with every field filled "
+                        "as tool arguments: summary, severity, confidence, attack_chain, and "
+                        "evidence_ids citing only evidence_ids returned by earlier tool calls.")}],
+                }
+            }]})
+            return False, f"final answer rejected: missing required field(s): {missing}"
+
+        known_ids = {e.id for e in self._evidence.list_for_investigation(inv.id)}
         try:
             if not data.get("evidence_ids"):
                 data["evidence_ids"] = [eid for stage in data.get("attack_chain") or []
@@ -171,6 +200,7 @@ class AgentOrchestrator:
             inv.complete(conclusion_from_tool_input(data), known_ids)
         except (KeyError, TypeError, ValueError, DomainError) as exc:
             inv.escalate(f"final answer rejected: {exc}")
+        return True, None
 
     def _finish(self, inv: Investigation, turn: ModelTurn, messages: list[dict[str, Any]],
                 limiter: StepLimiter) -> None:

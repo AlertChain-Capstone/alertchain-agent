@@ -15,7 +15,9 @@ When you have gathered enough evidence, finish by calling the submit_conclusion 
 - attack_chain: the ordered stages of the attack, each with a description and the evidence_ids
   that support it
 - evidence_ids: every evidence_id you relied on
-Always finish with the submit_conclusion tool; do not write the verdict as plain text."""
+Put the whole verdict in the submit_conclusion tool's arguments, never as plain text. Fill every
+field in the same tool call; an empty or partial submit_conclusion call (e.g. the verdict written
+in prose with empty arguments) is rejected and you will be asked to resubmit."""
 
 
 def initial_user_message(alert_id: str) -> str:

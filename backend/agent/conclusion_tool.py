@@ -26,9 +26,10 @@ class ConclusionTool:
 
     name = SUBMIT_CONCLUSION
     description = (
-        "Submit your final verdict for this investigation. Call this exactly once, when you have "
-        "gathered enough evidence, instead of writing the answer as text. Cite only evidence_ids "
-        "returned by earlier tool calls."
+        "Submit your final verdict as this tool's arguments (summary, severity, confidence, "
+        "attack_chain, evidence_ids) -- never as plain text. Call this exactly once, when you have "
+        "gathered enough evidence. Fill every field in this call; an empty or partial call is "
+        "rejected. Cite only evidence_ids returned by earlier tool calls."
     )
     input_schema: dict[str, Any] = {
         "type": "object",
