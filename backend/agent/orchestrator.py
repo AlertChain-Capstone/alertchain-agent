@@ -74,6 +74,10 @@ class AgentOrchestrator:
         ]
 
         tools = [*self._registry.tools, CONCLUSION_TOOL]
+        # Track evidence ids in memory for the run. The evidenceByInvestigation GSI is eventually
+        # consistent, so counting it per tool call can recompute a colliding id mid-run -- which
+        # raised "evidence ... already exists" and crashed longer investigations.
+        evidence_ids: list[str] = [e.id for e in self._evidence.list_for_investigation(inv.id)]
         last_reject: str | None = None
         while True:
             if reason := limiter.limit_reason():
@@ -92,7 +96,8 @@ class AgentOrchestrator:
                 (tu for tu in turn.tool_uses if tu.name == SUBMIT_CONCLUSION), None)
             if conclusion_use is not None:
                 done, last_reject = self._finish_structured(
-                    inv, turn, conclusion_use, messages, retry=len(turn.tool_uses) == 1)
+                    inv, turn, conclusion_use, messages, evidence_ids,
+                    retry=len(turn.tool_uses) == 1)
                 if done:
                     break
                 self._investigations.save(inv)  # empty conclusion -> asked the model to resubmit
@@ -100,23 +105,24 @@ class AgentOrchestrator:
 
             if turn.tool_uses:
                 messages.append(turn.assistant_message)
-                results = [self._run_tool(inv, tool_use, turn) for tool_use in turn.tool_uses]
+                results = [self._run_tool(inv, tool_use, turn, evidence_ids)
+                           for tool_use in turn.tool_uses]
                 messages.append({"role": "user", "content": results})
                 self._investigations.save(inv)  # persist progress after every step
                 continue
 
-            self._finish(inv, turn, messages, limiter)
+            self._finish(inv, turn, messages, limiter, evidence_ids)
             break
 
         self._investigations.save(inv)
         return inv
 
-    def _run_tool(self, inv: Investigation, tool_use: ToolUse, turn: ModelTurn) -> dict[str, Any]:
-        existing = self._evidence.list_for_investigation(inv.id)
+    def _run_tool(self, inv: Investigation, tool_use: ToolUse, turn: ModelTurn,
+                  evidence_ids: list[str]) -> dict[str, Any]:
         context = ToolContext(
             investigation_id=inv.id,
             alert_id=inv.alert_id,
-            known_evidence_ids=frozenset(e.id for e in existing),
+            known_evidence_ids=frozenset(evidence_ids),
         )
         try:
             result = self._registry.execute(tool_use.name, tool_use.input, context)
@@ -126,13 +132,19 @@ class AgentOrchestrator:
             return self._tool_error(inv, tool_use, turn, f"tool {tool_use.name!r} failed")
 
         evidence = Evidence(
-            id=f"{inv.id}-ev-{len(existing) + 1}",
+            id=f"{inv.id}-ev-{len(evidence_ids) + 1}",
             investigation_id=inv.id,
             source=tool_use.name,
             summary=result.summary,
             raw={"tool_input": tool_use.input, "output": result.data},
         )
-        self._evidence.add(evidence)
+        try:
+            self._evidence.add(evidence)
+        except ValueError:
+            # The id already exists (e.g. a retried async invocation of this same run). Don't
+            # crash: report it so the model can continue without a duplicate.
+            return self._tool_error(inv, tool_use, turn, f"{tool_use.name!r} result already recorded")
+        evidence_ids.append(evidence.id)
         self._add_step(
             inv,
             turn,
@@ -161,7 +173,8 @@ class AgentOrchestrator:
         }
 
     def _finish_structured(self, inv: Investigation, turn: ModelTurn, tool_use: ToolUse,
-                           messages: list[dict[str, Any]], retry: bool) -> tuple[bool, str | None]:
+                           messages: list[dict[str, Any]], evidence_ids: list[str],
+                           retry: bool) -> tuple[bool, str | None]:
         """Complete from a submit_conclusion call, accepting only citations it supplies.
 
         Some models (notably Haiku) call submit_conclusion with the verdict written in prose and
@@ -188,7 +201,7 @@ class AgentOrchestrator:
             }]})
             return False, f"final answer rejected: missing required field(s): {missing}"
 
-        known_ids = {e.id for e in self._evidence.list_for_investigation(inv.id)}
+        known_ids = set(evidence_ids)
         try:
             if not data.get("evidence_ids"):
                 data["evidence_ids"] = [eid for stage in data.get("attack_chain") or []
@@ -203,12 +216,12 @@ class AgentOrchestrator:
         return True, None
 
     def _finish(self, inv: Investigation, turn: ModelTurn, messages: list[dict[str, Any]],
-                limiter: StepLimiter) -> None:
+                limiter: StepLimiter, evidence_ids: list[str]) -> None:
         self._add_step(inv, turn, None, None)
         if turn.stop_reason in _UNUSABLE_STOP_REASONS:
             inv.escalate(f"model stopped with {turn.stop_reason}")
             return
-        known_ids = {e.id for e in self._evidence.list_for_investigation(inv.id)}
+        known_ids = set(evidence_ids)
         try:
             inv.complete(parse_conclusion(turn.text), known_ids)
             return
