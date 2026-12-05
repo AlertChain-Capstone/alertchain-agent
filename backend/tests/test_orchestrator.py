@@ -275,6 +275,29 @@ def test_repeated_empty_submit_conclusion_escalates_with_missing_fields():
     assert inv.conclusion is None
 
 
+def test_evidence_ids_stay_unique_when_the_index_lags(monkeypatch):
+    # The evidenceByInvestigation GSI is eventually consistent; a stale read used to recompute a
+    # colliding evidence id mid-run and crash longer investigations with a ValueError.
+    runtime = FakeBedrockRuntime([
+        tool_use_response("get_related_events", {"alert_id": "A-1"}, "tu-1"),
+        tool_use_response("check_actor_baseline", {"actor": "alice.dev"}, "tu-2"),
+        tool_use_response("create_incident", {"title": "Investigate alice.dev", "severity": "HIGH",
+                          "summary": "Credential activity.", "evidence_ids": [EV1, EV2]}, "tu-3"),
+        tool_use_response("submit_conclusion", {
+            "summary": "Correlated activity by alice.dev.", "severity": "HIGH", "confidence": "MEDIUM",
+            "attack_chain": [{"description": "Access then persistence", "evidence_ids": [EV1, EV2]}],
+            "evidence_ids": [EV1, EV2, EV3]}, "tu-4"),
+    ])
+    h = make_harness(runtime)
+    # Simulate an index that never reflects writes made during this run.
+    monkeypatch.setattr(h.evidence, "list_for_investigation", lambda _id: [])
+
+    inv = h.run()
+
+    assert inv.status is InvestigationStatus.COMPLETED
+    assert inv.conclusion.evidence_ids == (EV1, EV2, EV3)  # three unique ids despite the stale index
+
+
 def test_malformed_answer_at_step_limit_cannot_request_repair():
     runtime = FakeBedrockRuntime([final_response("invalid")])
     inv = make_harness(runtime, limiter_factory=lambda: StepLimiter(max_steps=1)).run()
