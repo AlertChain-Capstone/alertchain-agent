@@ -241,6 +241,40 @@ def test_structured_conclusion_rejects_object_in_place_of_summary():
     assert make_harness(runtime).run().status is InvestigationStatus.NEEDS_HUMAN_REVIEW
 
 
+def test_empty_submit_conclusion_is_retried_then_completes():
+    # Haiku's failure mode: it calls submit_conclusion with the verdict in prose and empty args.
+    runtime = FakeBedrockRuntime([
+        tool_use_response("get_related_events", {"alert_id": "A-1"}, "tu-1"),
+        tool_use_response("submit_conclusion", {}, "tu-2",
+                          text="My verdict, written as prose instead of in the tool fields."),
+        tool_use_response("submit_conclusion", {
+            "summary": "Discovery by an unbaselined role.", "severity": "LOW",
+            "confidence": "MEDIUM",
+            "attack_chain": [{"description": "Service discovery", "evidence_ids": [EV1]}],
+            "evidence_ids": [EV1]}, "tu-3"),
+    ])
+    inv = make_harness(runtime).run()
+
+    assert inv.status is InvestigationStatus.COMPLETED
+    assert inv.conclusion.evidence_ids == (EV1,)
+    # Both the empty call and the corrected resubmission are recorded.
+    assert [s.tool_name for s in inv.steps] == [
+        "get_related_events", "submit_conclusion", "submit_conclusion"]
+
+
+def test_repeated_empty_submit_conclusion_escalates_with_missing_fields():
+    runtime = FakeBedrockRuntime([
+        tool_use_response("get_related_events", {"alert_id": "A-1"}, "tu-1"),
+        tool_use_response("submit_conclusion", {}, "tu-2"),
+        tool_use_response("submit_conclusion", {"summary": "still prose"}, "tu-3"),
+    ])
+    inv = make_harness(runtime, limiter_factory=lambda: StepLimiter(max_steps=3)).run()
+
+    assert inv.status is InvestigationStatus.NEEDS_HUMAN_REVIEW
+    assert "missing required field(s)" in inv.status_reason
+    assert inv.conclusion is None
+
+
 def test_malformed_answer_at_step_limit_cannot_request_repair():
     runtime = FakeBedrockRuntime([final_response("invalid")])
     inv = make_harness(runtime, limiter_factory=lambda: StepLimiter(max_steps=1)).run()
