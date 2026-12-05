@@ -124,6 +124,67 @@ test('blank questions send nothing; a transient failure preserves the draft and 
   await expect(page.getByText('View citation E-unavailable')).toHaveCount(0)
 })
 
+test('a cited answer stays open until a follow-up succeeds', async ({ page }) => {
+  const followUp = 'Which tool recorded the event?'
+  const nextAnswer = { ...answer, text: 'The related events tool recorded it.' }
+  const posts = []
+  let release
+  const hold = new Promise((resolve) => { release = resolve })
+  await mockIncidents(page, () => response(report), async (_url, body) => {
+    posts.push(body.question)
+    if (posts.length === 1) return response(answer)
+    if (posts.length === 2) {
+      await hold
+      return response({ error: { message: 'Unavailable' } }, 503)
+    }
+    return response(nextAnswer)
+  })
+  await page.goto(askPath)
+  const draft = page.getByLabel('Your question')
+  const submit = page.getByRole('button', { name: 'Ask question' })
+  const previousQuestion = page.getByRole('paragraph').filter({ hasText: question })
+  const citation = page.getByText(report.evidence[0].summary, { exact: true })
+  await draft.fill(question)
+  await submit.click()
+  await page.getByText('View citation E-found').click()
+  await draft.fill(followUp)
+  await expect(citation).toBeVisible()
+  await expect(previousQuestion).toBeVisible()
+  await submit.click()
+  await expect(page.getByRole('status')).toContainText('Reading the incident evidence')
+  await expect(citation).toBeVisible()
+  release()
+  await expect(page.getByRole('alert')).toContainText('Try again')
+  await expect(draft).toHaveValue(followUp)
+  await expect(page.getByText(answer.text)).toBeVisible()
+  await expect(previousQuestion).toBeVisible()
+  await expect(citation).toBeVisible()
+  await submit.click()
+  await expect(page.getByText(nextAnswer.text)).toBeVisible()
+  await expect(page.getByRole('paragraph').filter({ hasText: followUp })).toBeVisible()
+  await expect(previousQuestion).toHaveCount(0)
+  await expect(page.getByText(answer.text)).toHaveCount(0)
+  expect(posts).toEqual([question, followUp, followUp])
+})
+
+for (const status of [401, 403, 404]) {
+  test(`a follow-up returning ${status} clears the previous evidence`, async ({ page }) => {
+    await mockIncidents(page, () => response(report), (_url, body) => body.question === question
+      ? response(answer) : response({ error: { message: 'Unavailable' } }, status))
+    await page.goto(askPath)
+    const draft = page.getByLabel('Your question')
+    const submit = page.getByRole('button', { name: 'Ask question' })
+    await draft.fill(question)
+    await submit.click()
+    await expect(page.getByText(answer.text)).toBeVisible()
+    await draft.fill('Is the record still available?')
+    await submit.click()
+    await expect(page.getByRole('alert')).toContainText(status === 404 ? 'no longer available' : 'no longer have access')
+    await expect(page.getByText(answer.text)).toHaveCount(0)
+    await expect(page.getByText('View citation E-found')).toHaveCount(0)
+  })
+}
+
 test('unknown citations withhold the entire answer; an unanswerable question displays the limitation', async ({ page }) => {
   const invalid = { ...answer, text: 'This candidate must never appear.', citations: ['E-found', 'E-other'] }
   const limitation = { kind: 'limitation', text: 'These records do not establish who approved the operation.', citations: [] }
