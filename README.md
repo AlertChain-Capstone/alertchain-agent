@@ -174,6 +174,12 @@ Four additional records named `INC-DEMO-*` demonstrate pagination, closed incide
 
 ### FA3 Demo Guide
 
+For a local sequence comparison, open `/#/incidents/INC-001` in mock mode and select **Try a sample sequence**. Choose an event pair or triple, then expand a matching session to inspect its timestamps and event IDs. The worked example uses six fictional captures.
+
+To compare a live incident with the team's own recordings, run `python scripts/export_sequence_history.py` in the checkout that has the labeled `data/stratus/` and `data/benign/` captures. Run `node scripts/audit-sequences.mjs` to count the eligible recordings and see how many sequences recur. Select the resulting `data/sequence-history.json` under **Reference captures (JSON)** on the incident report. The file stays in the browser tab. The export retains monitored event names, times, event IDs and a per-recording actor alias.
+
+Counts use independent earlier recordings with at least one ordered sequence of the selected length. Each sequence consists of consecutive recorded events from one actor within an hour. Identical timestamps break the sequence. A matching recording counts once, even if it contains several matches. Captures overlapping the incident by time or event ID are excluded. The two counts describe the reference set and do not estimate attack probability.
+
 Open **Demo scenarios** on the relevant screen to expose its selector. Unless stated otherwise, start from `#/incidents/INC-001`. This guide supports a later team rehearsal; it does not mean M17 has been completed.
 
 | # | Screen or state | Steps to display it |

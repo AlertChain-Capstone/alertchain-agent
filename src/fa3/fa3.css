@@ -73,6 +73,16 @@
 .fa3-meta { color: var(--text-muted); font-size: 12px; }
 .fa3-report-summary { font-size: 15px; line-height: 1.8; max-width: 95ch; }
 .fa3-recorded-evidence { margin-top: 24px; }
+.fa3-sequences { margin-top: 24px; overflow-wrap: anywhere; }
+.fa3-sequences h2 { margin-top: 0; }
+.fa3-sequences label { width: fit-content; max-width: 100%; }
+.fa3-sequence-import { margin: 16px 0; }
+.fa3-sequence-import small { display: block; margin-top: 6px; color: var(--text-muted); }
+.fa3-sequence-counts { display: flex; flex-wrap: wrap; gap: 32px; margin: 18px 0; }
+.fa3-sequence-counts strong { display: block; font-size: 22px; }
+.fa3-sequences details { margin-top: 12px; }
+.fa3-sequences details details { margin-left: 16px; }
+.fa3-sequences summary { cursor: pointer; }
 .fa3-recorded-evidence article { border-top: 1px solid var(--surface-2); padding: 12px 0; overflow-wrap: anywhere; }
 .fa3-recorded-evidence summary { cursor: pointer; }
 .fa3-recorded-evidence pre { max-height: 320px; overflow: auto; padding: 16px; background: var(--surface-2); }

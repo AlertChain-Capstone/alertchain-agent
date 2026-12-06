@@ -2,6 +2,7 @@ import { Link } from 'react-router'
 import { incidentTime } from './fa3Data.js'
 import { Badge, PageHeading } from './Ui.jsx'
 import StoredEvidence from './StoredEvidence.jsx'
+import SequenceMatches from './SequenceMatches.jsx'
 
 export default function LiveIncidentReport({ incident }) {
   const id = incident.id
@@ -29,5 +30,6 @@ export default function LiveIncidentReport({ incident }) {
         </article>
       })}
     </section>
+    <SequenceMatches incident={incident} />
   </>
 }

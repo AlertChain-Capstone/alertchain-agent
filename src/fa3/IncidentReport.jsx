@@ -3,6 +3,8 @@ import { Link } from 'react-router'
 import { Badge, DemoControl, Notice, PageHeading, Unavailable } from './Ui.jsx'
 import { formatDate } from './fa3Data.js'
 import EvidenceDialog from './EvidenceDialog.jsx'
+import SequenceMatches from './SequenceMatches.jsx'
+import * as sequenceExample from '../mock/sequenceExamples.js'
 
 export default function IncidentReport({ incident }) {
   const [scenario, setScenario] = useState('normal')
@@ -42,6 +44,7 @@ export default function IncidentReport({ incident }) {
               <section className="fa3-card"><h2>Recorded timeline</h2>{incident.evidence.length ? <ol className="fa3-timeline">{incident.evidence.map((item) => <li key={item.id}><time dateTime={item.occurredAt}>{formatDate(item.occurredAt)}</time><strong>{item.eventName}</strong><span>{item.principal ?? 'Principal not recorded'}</span><button className="fa3-text-action" onClick={() => setCitation(item.id)}>Inspect {item.id} · {item.alertId}</button></li>)}</ol> : <p>No stored event evidence is available.</p>}</section>
               <div className="fa3-stack"><section className="fa3-card"><h2>Attack-chain explanation</h2><p>{chain ?? 'No supported attack chain is currently available. Review the available event evidence without assuming a chain.'}</p>{chain && incident.investigationId && <Link to={`/incidents/${incident.id}/chain`}>Open attack-chain graph →</Link>}</section><section className="fa3-card fa3-guidance"><h2>Evidence limitations</h2><p>{incident.limitations}</p></section></div>
             </div>
+            <SequenceMatches incident={incident} example={sequenceExample} />
           </>}
       </>}
       {citation && <EvidenceDialog incident={incident} citation={citation} onClose={() => setCitation(null)} />}
