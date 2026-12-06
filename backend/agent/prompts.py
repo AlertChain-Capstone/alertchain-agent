@@ -31,10 +31,11 @@ def initial_user_message(alert_id: str) -> str:
     return f'Investigate alert "{alert_id}".'
 
 
-# Sent when the final answer fails to parse or cite correctly, asking for a corrected object.
+# Sent when the model ended its turn in prose instead of calling submit_conclusion. The tools are
+# still available on the retry, so steer it back to the tool rather than to raw-text JSON.
 REPAIR_PROMPT = (
     "Your final answer was rejected: {error}\n"
-    "Reply with ONLY the corrected JSON object in the exact schema given, and nothing else "
-    "(no prose, no code fences). Use valid JSON (commas between every field and array item, "
-    "double-quoted strings) and cite only evidence_ids returned by earlier tool calls."
+    "Do not write the verdict as plain text. Call the submit_conclusion tool once with every field "
+    "filled as tool arguments: disposition, summary, severity, confidence, attack_chain, and "
+    "evidence_ids citing only evidence_ids returned by earlier tool calls."
 )

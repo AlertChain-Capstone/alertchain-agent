@@ -1,4 +1,4 @@
-import { config, formatDateTime, needsReview } from './fa2Data'
+import { alertTitle, config, formatDateTime, needsReview, shortAlertId } from './fa2Data'
 import StatusChip from './StatusChip'
 
 const TABS = [
@@ -90,7 +90,8 @@ export default function InvestigationHeader({
         <StatusChip inv={inv} />
       </div>
       <p className="fa1-description">
-        Alert {alert.id} · {alert.eventName} · principal {alert.principal} · {alert.resource} · Severity {alert.severity} · {formatDateTime(alert.occurredAt)}
+        {alertTitle(alert)} · Severity {alert.severity} · {formatDateTime(alert.occurredAt)}
+        {' · '}<span className="fa1-muted">Alert {shortAlertId(alert.id)}{alert.source ? ` · ${alert.source}` : ''}</span>
       </p>
       <p className="fa1-demo">
         {live ? 'Live investigation from the AlertChain agent' : 'Prototype — fictional data and a simulated agent'} · max {inv.maxSteps ?? config.maxSteps} reasoning steps

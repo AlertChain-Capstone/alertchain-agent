@@ -79,6 +79,7 @@ class AgentOrchestrator:
         # raised "evidence ... already exists" and crashed longer investigations.
         evidence_ids: list[str] = [e.id for e in self._evidence.list_for_investigation(inv.id)]
         last_reject: str | None = None
+        free_text_retried = False
         while True:
             if reason := limiter.limit_reason():
                 inv.escalate(last_reject or reason)
@@ -111,8 +112,16 @@ class AgentOrchestrator:
                 self._investigations.save(inv)  # persist progress after every step
                 continue
 
-            self._finish(inv, turn, messages, limiter, evidence_ids)
-            break
+            # The model ended its turn in prose instead of calling submit_conclusion. Ask it to
+            # resubmit through the tool (tools stay available) -- bounded like the structured path
+            # -- rather than escalating on the first slip.
+            done, last_reject = self._finish(
+                inv, turn, messages, limiter, evidence_ids, retry=not free_text_retried)
+            if done:
+                break
+            free_text_retried = True
+            self._investigations.save(inv)  # prose answer -> asked the model to resubmit
+            continue
 
         self._investigations.save(inv)
         return inv
@@ -229,35 +238,33 @@ class AgentOrchestrator:
         return True, None
 
     def _finish(self, inv: Investigation, turn: ModelTurn, messages: list[dict[str, Any]],
-                limiter: StepLimiter, evidence_ids: list[str]) -> None:
+                limiter: StepLimiter, evidence_ids: list[str],
+                retry: bool) -> tuple[bool, str | None]:
+        """Complete from a turn that ended without a submit_conclusion call.
+
+        The model answered in prose. If that prose is a valid, cited JSON conclusion, complete.
+        Otherwise ask it to resubmit -- with the tools still available, so a corrected call goes
+        through submit_conclusion and into the hardened structured path instead of being forced
+        back into raw-text JSON. One such nudge (then the StepLimiter) bounds it, the same way the
+        structured path is bounded. Returns (done, rejection_reason); done=False means a resubmit
+        was requested."""
         self._add_step(inv, turn, None, None)
         if turn.stop_reason in _UNUSABLE_STOP_REASONS:
             inv.escalate(f"model stopped with {turn.stop_reason}")
-            return
+            return True, None
         known_ids = set(evidence_ids)
         try:
             inv.complete(parse_conclusion(turn.text), known_ids)
-            return
+            return True, None
         except (ConclusionParseError, DomainError) as exc:
             first_error = str(exc)  # bind before the except block clears the name
-        if reason := limiter.limit_reason():
-            inv.escalate(reason)
-            return
-        limiter.record_step()
-        # One self-repair attempt: ask the model to re-emit a corrected JSON conclusion.
-        try:
-            repaired = self._repair(messages, turn, first_error)
-            inv.complete(parse_conclusion(repaired), known_ids)
-        except (ConclusionParseError, DomainError, LLMGatewayError):
+        if not retry or limiter.limit_reason():
             inv.escalate(f"final answer rejected: {first_error}")
-
-    def _repair(self, messages: list[dict[str, Any]], turn: ModelTurn, error: str) -> str:
-        """Re-ask the model for ONLY a valid, cited JSON conclusion (no tools). Returns its text."""
-        repair_messages = messages + [
-            turn.assistant_message,
-            {"role": "user", "content": [{"text": REPAIR_PROMPT.format(error=error)}]},
-        ]
-        return self._llm.converse(SYSTEM_PROMPT, repair_messages, []).text
+            return True, None
+        messages.append(turn.assistant_message)
+        messages.append({"role": "user", "content": [{
+            "text": REPAIR_PROMPT.format(error=first_error)}]})
+        return False, f"final answer rejected: {first_error}"
 
     def _add_step(
         self,
