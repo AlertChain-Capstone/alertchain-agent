@@ -4,6 +4,7 @@ import { advance, alertById, alertOrPlaceholder, config, formatTime, initialInve
 import { alertApi } from '../shared/api'
 import { createInvestigationsApi, fromApiInvestigation, isMockMode, pendingApiInvestigation } from './api'
 import StartInvestigation, { BelowThresholdDialog } from './StartInvestigation'
+import EvaluationView from './EvaluationView'  // TEMPORARY: internal reference check, remove before demo
 import InvestigationHeader from './InvestigationHeader'
 import InvestigationOverview from './InvestigationOverview'
 import ReasoningTrace from './ReasoningTrace'
@@ -243,6 +244,9 @@ export default function Fa2App({ ref, route, active }) {
   // Keep state and the FA1 handoff ref mounted without rendering a hidden second screen.
   if (!active) return null
   const alert = current && (current.alertSnapshot ?? alertOrPlaceholder(current.alertId))
+
+  // TEMPORARY: internal reference-check page, outside the per-investigation flow. Remove before demo.
+  if (route?.view === 'evaluation') return <EvaluationView />
 
   return (
     <main className="fa1-page fa2-page" id="fa2-content" tabIndex={-1}>

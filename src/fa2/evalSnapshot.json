@@ -1,0 +1,139 @@
+{
+  "generatedAt": "2026-12-06T17:21:52.636305+00:00",
+  "modelId": "us.anthropic.claude-haiku-4-5-20251001-v1:0",
+  "totals": {
+    "techniques": 8,
+    "caught": 8,
+    "missed": 0
+  },
+  "rows": [
+    {
+      "technique": "aws.credential-access.secretsmanager-retrieve-secrets",
+      "mitreTactics": [
+        "Credential Access"
+      ],
+      "primaryEvent": "GetSecretValue",
+      "principal": "data-pipeline-role",
+      "resource": "arn:aws:secretsmanager:us-east-2:281466185607:secret:svc-retrieve-secret-4ba690ae-6-4IjqGg",
+      "expectedLabel": "Attack",
+      "agentStatus": "COMPLETED",
+      "agentDisposition": "TRUE_POSITIVE",
+      "agentSeverity": "HIGH",
+      "agentConfidence": "HIGH",
+      "incidentOpened": false,
+      "match": true
+    },
+    {
+      "technique": "aws.credential-access.ssm-retrieve-securestring-parameters",
+      "mitreTactics": [
+        "Credential Access"
+      ],
+      "primaryEvent": "GetParameters",
+      "principal": "data-pipeline-role",
+      "resource": "/credentials/svc-8f09fd7f/credentials-17, /credentials/svc-8f09fd7f/credentials-5",
+      "expectedLabel": "Attack",
+      "agentStatus": "COMPLETED",
+      "agentDisposition": "TRUE_POSITIVE",
+      "agentSeverity": "CRITICAL",
+      "agentConfidence": "HIGH",
+      "incidentOpened": true,
+      "match": true
+    },
+    {
+      "technique": "aws.defense-evasion.cloudtrail-stop",
+      "mitreTactics": [
+        "Defense Evasion"
+      ],
+      "primaryEvent": "StopLogging",
+      "principal": "data-pipeline-role",
+      "resource": "svc-ct-stop-8a63926e-trail",
+      "expectedLabel": "Attack",
+      "agentStatus": "COMPLETED",
+      "agentDisposition": "TRUE_POSITIVE",
+      "agentSeverity": "CRITICAL",
+      "agentConfidence": "HIGH",
+      "incidentOpened": false,
+      "match": true
+    },
+    {
+      "technique": "aws.exfiltration.ec2-share-ebs-snapshot",
+      "mitreTactics": [
+        "Exfiltration"
+      ],
+      "primaryEvent": "ModifySnapshotAttribute",
+      "principal": "data-pipeline-role",
+      "resource": "snap-097c0c6b2906ca76e",
+      "expectedLabel": "Attack",
+      "agentStatus": "COMPLETED",
+      "agentDisposition": "TRUE_POSITIVE",
+      "agentSeverity": "CRITICAL",
+      "agentConfidence": "HIGH",
+      "incidentOpened": true,
+      "match": true
+    },
+    {
+      "technique": "aws.exfiltration.s3-backdoor-bucket-policy",
+      "mitreTactics": [
+        "Exfiltration"
+      ],
+      "primaryEvent": "PutBucketPolicy",
+      "principal": "data-pipeline-role",
+      "resource": "svc-bdbp-2c15194f",
+      "expectedLabel": "Attack",
+      "agentStatus": "COMPLETED",
+      "agentDisposition": "TRUE_POSITIVE",
+      "agentSeverity": "HIGH",
+      "agentConfidence": "HIGH",
+      "incidentOpened": false,
+      "match": true
+    },
+    {
+      "technique": "aws.persistence.iam-backdoor-user",
+      "mitreTactics": [
+        "Persistence"
+      ],
+      "primaryEvent": "CreateAccessKey",
+      "principal": "data-pipeline-role",
+      "resource": "svc-backdoor-539371ac-usr",
+      "expectedLabel": "Attack",
+      "agentStatus": "COMPLETED",
+      "agentDisposition": "TRUE_POSITIVE",
+      "agentSeverity": "HIGH",
+      "agentConfidence": "HIGH",
+      "incidentOpened": false,
+      "match": true
+    },
+    {
+      "technique": "aws.persistence.iam-create-admin-user",
+      "mitreTactics": [
+        "Persistence"
+      ],
+      "primaryEvent": "AttachUserPolicy",
+      "principal": "data-pipeline-role",
+      "resource": "malicious-iam-user",
+      "expectedLabel": "Attack",
+      "agentStatus": "COMPLETED",
+      "agentDisposition": "TRUE_POSITIVE",
+      "agentSeverity": "CRITICAL",
+      "agentConfidence": "HIGH",
+      "incidentOpened": true,
+      "match": true
+    },
+    {
+      "technique": "aws.persistence.iam-create-user-login-profile",
+      "mitreTactics": [
+        "Persistence"
+      ],
+      "primaryEvent": "CreateLoginProfile",
+      "principal": "data-pipeline-role",
+      "resource": null,
+      "expectedLabel": "Attack",
+      "agentStatus": "COMPLETED",
+      "agentDisposition": "TRUE_POSITIVE",
+      "agentSeverity": "HIGH",
+      "agentConfidence": "HIGH",
+      "incidentOpened": false,
+      "match": true
+    }
+  ]
+}
