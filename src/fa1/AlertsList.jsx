@@ -34,8 +34,10 @@ export default function AlertsList({ filters, setFilters, page, setPage, onOpenA
   const displayedPage = client.mock ? Math.min(page, pageCount) : page
   const pageUnavailable = !client.mock && page > pageCount
   const offset = (page - 1) * PAGE_SIZE
-  const filtered = Boolean(filters.search.trim() || filters.severity || filters.source || filters.status || filters.timeRange !== 'all')
+  const hasAlertFilters = Boolean(filter.search || filter.source || filter.severity || filter.status)
+  const emptyMessage = hasAlertFilters ? 'No alerts match your filters' : 'No alerts available for this time range'
   const demoEmpty = client.mock && demoScenario === 'empty'
+  const showIngestionHelp = demoEmpty || (filters.timeRange === 'all' && !hasAlertFilters)
   const selectFilters = [
     ['severity', 'Severity', ['Critical', 'High', 'Medium', 'Low']],
     ['source', 'Source', ['Amazon GuardDuty', 'AWS CloudTrail']],
@@ -101,15 +103,15 @@ export default function AlertsList({ filters, setFilters, page, setPage, onOpenA
           <p role="status">This page is no longer available.</p>
           <button type="button" onClick={() => setPage(1)}>Return to first page</button>
         </div>
-      ) : total === 0 && (demoEmpty || !filtered) ? (
+      ) : total === 0 && showIngestionHelp ? (
         <div className="fa1-card fa1-empty">
-          <h2>No alerts available</h2>
+          <h2>{demoEmpty ? 'No alerts available' : emptyMessage}</h2>
           <p>No alerts have been ingested yet. View security sources to review their configuration and connection status.</p>
           <button type="button" onClick={onViewSources}>View security sources</button>
         </div>
       ) : total === 0 ? (
         <div className="fa1-card fa1-empty">
-          <p role="status">No alerts match your filters</p>
+          <p role="status">{emptyMessage}</p>
           <button type="button" onClick={clearFilters}>Clear filters</button>
         </div>
       ) : (

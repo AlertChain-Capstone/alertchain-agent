@@ -66,7 +66,7 @@ test('live server filters and numbered pages preserve state and focus after deta
   await expect(page.getByText('Page 1 of 2')).toBeVisible()
 })
 
-test('list loading, failure, retry, filtered empty and no alerts states remain distinct', async ({ page }) => {
+test('list loading, failure, retry, and empty data states remain distinct', async ({ page }) => {
   const gate = deferred()
   let result = 'error'
   const calls = await installApi(page, async (path, url) => {
@@ -83,11 +83,51 @@ test('list loading, failure, retry, filtered empty and no alerts states remain d
   const failedQuery = calls.at(-1).url.search
   result = 'empty'
   await page.getByRole('button', { name: 'Retry alerts' }).click()
-  await expect(page.getByText('No alerts match your filters', { exact: true })).toBeVisible()
+  await expect(page.getByText('No alerts available for this time range', { exact: true })).toBeVisible()
   expect(calls.at(-1).url.search).toBe(failedQuery)
   await page.getByLabel('Time range', { exact: true }).selectOption('all')
-  await expect(page.getByRole('heading', { name: 'No alerts available' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'No alerts available for this time range', exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'View security sources' })).toBeVisible()
   expect(calls.at(-1).url.searchParams.has('from')).toBe(false)
+})
+
+test('empty time ranges and unmatched alert filters have distinct messages and recovery', async ({ page }) => {
+  await installApi(page, (path, url) => {
+    if (path !== '/alerts') return defaultReply(path, url)
+    // The fixture has one older alert. Only the unfiltered All time request matches it.
+    const restricted = ['from', 'search', 'source', 'severity', 'status'].some(key => url.searchParams.has(key))
+    const alerts = restricted ? [] : [row('OLDER-1')]
+    return payload({ alerts, totalAlerts: alerts.length, page: 1, pageSize: 6 })
+  })
+  await page.goto('/#/alerts')
+  const panel = page.locator('.fa1-empty')
+  const rangeMessage = panel.getByText('No alerts available for this time range', { exact: true })
+  const filterMessage = panel.getByText('No alerts match your filters', { exact: true })
+  const zeroCount = page.getByText('Showing 0–0 of 0 alerts', { exact: true })
+  const timeRange = page.getByLabel('Time range', { exact: true })
+  await expect(rangeMessage).toBeVisible()
+  await expect(zeroCount).toBeVisible()
+  await page.getByLabel('Search alerts', { exact: true }).fill('   ')
+  await timeRange.selectOption('1')
+  await expect(rangeMessage).toBeVisible()
+  await timeRange.selectOption('all')
+  await expect(page.getByRole('button', { name: 'OLDER-1', exact: true })).toBeVisible()
+  await expect(panel).toHaveCount(0)
+
+  for (const [label, value] of [
+    ['Search alerts', 'no-match'], ['Source', 'Amazon GuardDuty'], ['Severity', 'Low'], ['Status', 'Resolved'],
+  ]) {
+    await test.step(label, async () => {
+      const control = page.getByLabel(label, { exact: true })
+      if (label === 'Search alerts') await control.fill(value)
+      else await control.selectOption(value)
+      await expect(filterMessage).toBeVisible()
+      await expect(rangeMessage).toHaveCount(0)
+      await expect(zeroCount).toBeVisible()
+      await panel.getByRole('button', { name: 'Clear filters' }).click()
+      await expect(rangeMessage).toBeVisible()
+    })
+  }
 })
 
 for (const [scenario, createdAt, expectedCreationTime] of [
