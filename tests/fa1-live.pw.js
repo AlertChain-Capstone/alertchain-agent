@@ -150,11 +150,14 @@ for (const [scenario, createdAt, expectedCreationTime] of [
 
 test('normalized details render first; optional reads fail and retry independently; raw JSON copies', async ({ page }) => {
   const detailsGate = deferred()
+  const archiveReason = 'Raw-event archive temporarily offline.'
   let failRaw = true
   let failIncident = true
   const calls = await installApi(page, async (path, url) => {
     if (path === '/alerts/LIVE-1') { await detailsGate.promise; return payload(row()) }
-    if (path.endsWith('/raw-event') && failRaw) return failure()
+    if (path.endsWith('/raw-event') && failRaw) {
+      return payload({ error: { code: 'SERVICE_UNAVAILABLE', message: archiveReason } }, 503)
+    }
     if (path.endsWith('/associated-incident') && failIncident) return failure()
     return defaultReply(path, url)
   })
@@ -163,13 +166,32 @@ test('normalized details render first; optional reads fail and retry independent
   expect(calls.map((c) => c.path)).toEqual(['/alerts/LIVE-1'])
   detailsGate.resolve()
   await expect(page.getByRole('heading', { name: 'LIVE-1 · StopLogging' })).toBeVisible()
-  await expect(page.getByText('Raw event could not be loaded.', { exact: true })).toBeVisible()
+  const raw = page.getByRole('region', { name: 'Raw event (JSON)' })
+  const error = raw.getByRole('alert')
+  const retry = error.getByRole('button', { name: 'Retry raw event', exact: true })
+  await expect(error.getByRole('heading', { name: 'Raw event unavailable', exact: true })).toBeVisible()
+  await expect(error.getByText(archiveReason, { exact: true })).toBeVisible()
+  await expect(retry).toBeEnabled()
+  const normalized = page.getByRole('region', { name: 'Normalized alert' })
+  const fields = normalized.getByRole('definition')
+  const expectedFields = [
+    'AWS CloudTrail', 'StopLogging', '2026-11-14 14:30:00 UTC', '2026-11-14 14:31:00 UTC',
+    'Not available', 'Not available', 'Not available', 'Not available', 'us-east-2', 'Critical',
+    'A monitored trail stopped logging.',
+  ]
+  await expect(normalized).toBeVisible()
+  await expect(fields).toHaveText(expectedFields)
   await expect(page.getByText('Incident association could not be loaded.', { exact: true })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Copy JSON', exact: true })).toBeDisabled()
   await expect(page.getByRole('button', { name: 'Investigate', exact: true })).toBeEnabled()
+  expect(calls.filter((c) => c.path.endsWith('/raw-event'))).toHaveLength(1)
   failRaw = false
-  await page.getByRole('button', { name: 'Retry raw event' }).click()
-  await expect(page.getByLabel('Raw event JSON')).toContainText('8.5')
+  await retry.click()
+  const json = raw.getByLabel('Raw event JSON', { exact: true })
+  await expect(json).toBeVisible()
+  expect(JSON.parse(await json.innerText())).toEqual({ eventName: 'StopLogging', value: 8.5 })
+  await expect(error).toHaveCount(0)
+  await expect(fields).toHaveText(expectedFields)
   expect(calls.filter((c) => c.path === '/alerts/LIVE-1')).toHaveLength(1)
   expect(calls.filter((c) => c.path.endsWith('/associated-incident'))).toHaveLength(1)
   await page.evaluate(() => {
@@ -186,6 +208,29 @@ test('normalized details render first; optional reads fail and retry independent
   expect(calls.filter((c) => c.path.endsWith('/raw-event'))).toHaveLength(2)
   await page.screenshot({ path: 'test-results/fa1-live-detail.png', fullPage: true })
 })
+
+for (const [scenario, status, code, message, showReason] of [
+  ['the service is unavailable', 503, 'SERVICE_UNAVAILABLE', 'Alert data is temporarily unavailable.', true],
+  ['the alert was not found', 404, 'ALERT_NOT_FOUND', 'Alert not found.', true],
+  ['the reason is absent', 503, 'SERVICE_UNAVAILABLE', undefined, false],
+  ['the message contains diagnostics', 503, 'SERVICE_UNAVAILABLE', 'StorageError: read failed\n    at readArchive()', false],
+  ['the code is unexpected', 503, 'UNKNOWN', 'Raw-event archive temporarily offline.', false],
+  ['the status is unexpected', 500, 'SERVICE_UNAVAILABLE', 'Raw-event archive temporarily offline.', false],
+]) {
+  test(`raw-event failure when ${scenario}`, async ({ page }) => {
+    await installApi(page, (path, url) => path.endsWith('/raw-event')
+      ? payload({ error: { code, message } }, status)
+      : defaultReply(path, url))
+    await page.goto('/#/alerts/LIVE-1')
+    const raw = page.getByRole('region', { name: 'Raw event (JSON)' })
+    const error = raw.getByRole('alert')
+    await expect(error.getByRole('heading', { name: 'Raw event unavailable', exact: true })).toBeVisible()
+    const visibleText = ['Raw event unavailable', ...(showReason ? [message] : []), 'Retry raw event']
+    await expect(error).toHaveText(visibleText.join(' '), { useInnerText: true })
+    await expect(error.getByRole('button', { name: 'Retry raw event' })).toBeEnabled()
+    await expect(page.getByRole('region', { name: 'Normalized alert' })).toBeVisible()
+  })
+}
 
 for (const status of ['none', 'associated', 'ambiguous']) {
   test(`incident outcome ${status} hands off only a confirmed association`, async ({ page }) => {

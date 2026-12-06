@@ -3,6 +3,13 @@ import AlertBadge from './AlertBadge'
 import { alertApi } from '../shared/api'
 import useApiRead from '../shared/useApiRead'
 
+// A service or proxy may return diagnostics under the same error code.
+const publicRawEventErrors = [
+  { status: 503, code: 'SERVICE_UNAVAILABLE', message: 'Alert data is temporarily unavailable.' },
+  { status: 503, code: 'SERVICE_UNAVAILABLE', message: 'Raw-event archive temporarily offline.' },
+  { status: 404, code: 'ALERT_NOT_FOUND', message: 'Alert not found.' },
+]
+
 function renderAlertTime(value) {
   const millis = Date.parse(value)
   if (!Number.isFinite(millis)) return null
@@ -81,6 +88,8 @@ export default function AlertDetail({ alertId, onBack, onInvestigate, onOpenInci
   }
 
   const hasRawEvent = raw.status === 'ready' && raw.data.rawEvent != null
+  const publicRawError = raw.error && publicRawEventErrors.find(({ status, code, message }) =>
+    status === raw.error.status && code === raw.error.code && message === raw.error.message)
   const json = hasRawEvent ? JSON.stringify(raw.data.rawEvent, null, 2) : ''
   const eventTime = renderAlertTime(alert.occurredAt)
   const fields = [
@@ -168,7 +177,8 @@ export default function AlertDetail({ alertId, onBack, onInvestigate, onOpenInci
             <p role="status">Loading raw event…</p>
           ) : raw.status === 'error' ? (
             <div role="alert">
-              <p>Raw event could not be loaded.</p>
+              <h3>Raw event unavailable</h3>
+              {publicRawError && <p>{publicRawError.message}</p>}
               <button type="button" onClick={() => { setCopyMessage(''); raw.retry() }}>Retry raw event</button>
             </div>
           ) : hasRawEvent ? (
