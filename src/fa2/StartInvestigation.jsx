@@ -77,7 +77,7 @@ export default function StartInvestigation({ headingRef, investigations, scenari
             <thead><tr><th>Investigation</th><th>Alert</th><th>Status</th><th>Verdict</th><th>Started</th></tr></thead>
             <tbody>
               {[...investigations].reverse().map((inv) => {
-                const alert = alertOrPlaceholder(inv.alertId)
+                const alert = inv.alertSnapshot ?? alertOrPlaceholder(inv.alertId)
                 return (
                   <tr key={inv.id}>
                     <td><button type="button" className="fa2-link" onClick={() => onOpen(inv.id)}>{inv.id}</button></td>

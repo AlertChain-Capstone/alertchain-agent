@@ -250,3 +250,34 @@ test('a single isolated signal is not escalated into an incident', () => {
   assert.equal(chain.incident.isIncident, false)
   assert.equal(chain.incident.signalCount, 1)
 })
+
+test('a reopened investigation rebuilds the readable alert snapshot from its own evidence', () => {
+  // GET /investigations/{id} on a direct-link reopen: the in-memory snapshot from the Investigate
+  // click is gone, but the get_related_events step carries the alert record the header needs.
+  const reopened = {
+    investigationId: 'INV-live', alertId: 'ab12cdef', status: 'COMPLETED', statusReason: null,
+    evidence: [], conclusion: null,
+    steps: [
+      { stepNo: 1, thought: 'Start with the alert.', toolName: 'get_related_events',
+        toolInput: { alert_id: 'ab12cdef' },
+        toolOutput: { evidence_id: 'INV-live-ev-1', summary: 'Alert and related events', data: {
+          alert: { alertId: 'ab12cdef', eventName: 'DescribeParameters', principal: 'fixture-operator',
+            resource: 'fixture-project', severity: 'high', eventTime: '2026-11-29T17:35:00Z',
+            source: 'AWS CloudTrail' },
+          related_events: [] } },
+        timestamp: '2026-11-29T17:35:10Z' },
+      { stepNo: 2, thought: 'Verdict.', toolName: null, toolInput: null, toolOutput: null,
+        timestamp: '2026-11-29T17:35:12Z' },
+    ],
+  }
+  assert.deepEqual(fromApiInvestigation(reopened).alertSnapshot, {
+    id: 'ab12cdef', title: '', eventName: 'DescribeParameters', principal: 'fixture-operator',
+    resource: 'fixture-project', severity: 'HIGH', occurredAt: '2026-11-29T17:35:00Z',
+    source: 'AWS CloudTrail',
+  })
+  // A snapshot the Investigate click already supplied is kept as-is across polls.
+  const carried = { id: 'ab12cdef', eventName: 'KeptName' }
+  assert.equal(fromApiInvestigation(reopened, { alertSnapshot: carried }).alertSnapshot, carried)
+  // Older records with no get_related_events evidence keep the generic alert-id fallback.
+  assert.equal(fromApiInvestigation({ ...reopened, steps: [] }).alertSnapshot, null)
+})
