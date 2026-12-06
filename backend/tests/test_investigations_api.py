@@ -55,6 +55,7 @@ def test_post_returns_202_and_run_completes_in_background():
     assert body["steps"][0]["stepNo"] == 1
     assert [e["id"] for e in body["evidence"]] == [EV1, EV2]
     assert body["evidence"][0]["source"] == "get_related_events"
+    assert body["conclusion"]["disposition"] == "TRUE_POSITIVE"
     assert body["conclusion"]["severity"] == "HIGH"
     assert body["conclusion"]["evidenceIds"] == [EV1, EV2]
     assert body["conclusion"]["attackChain"][0]["evidenceIds"] == [EV1]

@@ -25,6 +25,7 @@ from domain.investigation import (
     AttackChainStage,
     Conclusion,
     Confidence,
+    Disposition,
     Evidence,
     EvidenceRepository,
     IncidentRepository,
@@ -85,6 +86,7 @@ def _step_from_item(item: dict[str, Any]) -> ReasoningStep:
 
 def _conclusion_to_item(conclusion: Conclusion) -> dict[str, Any]:
     return {
+        "disposition": conclusion.disposition.value,
         "summary": conclusion.summary,
         "severity": conclusion.severity.value,
         "confidence": conclusion.confidence.value,
@@ -101,6 +103,7 @@ def _conclusion_from_item(item: dict[str, Any]) -> Conclusion:
         summary=item["summary"],
         severity=Severity(item["severity"]),
         confidence=Confidence(item["confidence"]),
+        disposition=Disposition(item.get("disposition", "INCONCLUSIVE")),
         attack_chain=AttackChain(
             tuple(
                 AttackChainStage(s["description"], tuple(s["evidence_ids"]))

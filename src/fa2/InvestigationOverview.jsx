@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link } from 'react-router'
-import { config, formatDateTime, formatTime, needsReview } from './fa2Data'
+import { config, dispositionOf, formatDateTime, formatTime, needsReview } from './fa2Data'
 import { CloseAsDialog, EscalateDialog } from './CloseOutDialogs'
 
 const CLOSEOUT_SCENARIOS = {
@@ -104,13 +104,16 @@ export default function InvestigationOverview({ inv, closeoutScenario, onCloseou
 
 const SEVERITY_TONE = { LOW: 'success', MEDIUM: 'warning', HIGH: 'danger', CRITICAL: 'danger' }
 
-// Verdict from the live agent: severity and a LOW/MEDIUM/HIGH confidence, with every
-// attack-chain stage citing evidence IDs.
+// Verdict from the live agent: the disposition (true/false positive, benign, inconclusive)
+// leads, with severity and a LOW/MEDIUM/HIGH confidence, and every attack-chain stage citing
+// evidence IDs.
 function LiveVerdict({ conclusion, onOpenTrace }) {
+  const disposition = dispositionOf(conclusion)
   return (
     <>
       <h2 id="fa2-verdict-title" className="fa2-eyebrow">Verdict</h2>
       <div className="fa2-verdict-row">
+        {disposition && <span className={`fa1-badge fa1-badge-${disposition.tone}`}>{disposition.label}</span>}
         <span className={`fa1-badge fa1-badge-${SEVERITY_TONE[conclusion.severity] ?? 'warning'}`}>{conclusion.severity} severity</span>
         <strong>Confidence {conclusion.confidence}</strong>
       </div>

@@ -32,6 +32,21 @@ class Severity(StrEnum):
     CRITICAL = "CRITICAL"
 
 
+class Disposition(StrEnum):
+    """The analyst-style verdict for an alert: what the activity actually was.
+
+    This is the headline classification, separate from severity (how bad) and confidence
+    (how sure). NEEDS_HUMAN_REVIEW remains an investigation *status* for when the agent could
+    not produce a usable verdict at all; INCONCLUSIVE is the agent's own "I looked and cannot
+    decide" verdict on a completed run.
+    """
+
+    TRUE_POSITIVE = "TRUE_POSITIVE"  # real malicious / unauthorized activity
+    FALSE_POSITIVE = "FALSE_POSITIVE"  # the detection misfired; not the activity it flagged
+    BENIGN = "BENIGN"  # the activity happened but is legitimate / expected
+    INCONCLUSIVE = "INCONCLUSIVE"  # evidence insufficient to decide
+
+
 class DomainError(ValueError):
     """Raised when an operation would break a domain rule."""
 
@@ -81,6 +96,9 @@ class Conclusion:
     confidence: Confidence
     attack_chain: AttackChain
     evidence_ids: tuple[str, ...]
+    # Defaulted so older records and the free-text fallback stay valid; the submit_conclusion
+    # tool requires the agent to set it on every live verdict.
+    disposition: Disposition = Disposition.INCONCLUSIVE
 
     def __post_init__(self) -> None:
         if not self.evidence_ids:

@@ -11,6 +11,7 @@ from domain.investigation import (
     AttackChainStage,
     Conclusion,
     Confidence,
+    Disposition,
     DomainError,
     Severity,
 )
@@ -38,6 +39,7 @@ def parse_conclusion(text: str) -> Conclusion:
             confidence=Confidence(str(data["confidence"]).upper()),
             attack_chain=AttackChain(stages),
             evidence_ids=tuple(_str_list(data.get("evidence_ids"))),
+            disposition=Disposition(str(data.get("disposition") or "INCONCLUSIVE").upper()),
         )
     except (KeyError, TypeError, ValueError, DomainError) as exc:
         raise ConclusionParseError(f"invalid conclusion: {exc}") from exc

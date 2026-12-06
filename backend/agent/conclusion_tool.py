@@ -14,6 +14,7 @@ from domain.investigation import (
     AttackChainStage,
     Conclusion,
     Confidence,
+    Disposition,
     Severity,
 )
 
@@ -26,15 +27,22 @@ class ConclusionTool:
 
     name = SUBMIT_CONCLUSION
     description = (
-        "Submit your final verdict as this tool's arguments (summary, severity, confidence, "
-        "attack_chain, evidence_ids) -- never as plain text. Call this exactly once, when you have "
-        "gathered enough evidence. Fill every field in this call, and always include evidence_ids "
-        "(at least one); a call that omits evidence_ids is partial and is rejected even if the "
-        "other fields are filled. Cite only evidence_ids returned by earlier tool calls."
+        "Submit your final verdict as this tool's arguments (disposition, summary, severity, "
+        "confidence, attack_chain, evidence_ids) -- never as plain text. Call this exactly once, "
+        "when you have gathered enough evidence. Classify the alert with disposition: "
+        "TRUE_POSITIVE (real malicious or unauthorized activity), FALSE_POSITIVE (the detection "
+        "misfired; not the activity it flagged), BENIGN (the activity happened but is legitimate "
+        "or expected), or INCONCLUSIVE (the evidence is insufficient to decide). Fill every field "
+        "in this call, and always include evidence_ids (at least one); a call that omits "
+        "disposition or evidence_ids is partial and is rejected even if the other fields are "
+        "filled. Cite only evidence_ids returned by earlier tool calls."
     )
     input_schema: dict[str, Any] = {
         "type": "object",
         "properties": {
+            "disposition": {"type": "string", "enum": [d.value for d in Disposition],
+                            "description": "The verdict: is this a true positive, false positive, "
+                                           "benign activity, or inconclusive"},
             "summary": {"type": "string", "description": "What happened and why it matters"},
             "severity": {"type": "string", "enum": [s.value for s in Severity]},
             "confidence": {"type": "string", "enum": [c.value for c in Confidence]},
@@ -54,7 +62,7 @@ class ConclusionTool:
             "evidence_ids": {"type": "array", "items": {"type": "string"}, "minItems": 1,
                              "description": "Every evidence_id you relied on (at least one)"},
         },
-        "required": ["summary", "severity", "confidence", "evidence_ids"],
+        "required": ["disposition", "summary", "severity", "confidence", "evidence_ids"],
         "additionalProperties": False,
     }
 
@@ -77,4 +85,5 @@ def conclusion_from_tool_input(data: dict[str, Any]) -> Conclusion:
         confidence=Confidence(str(data["confidence"]).upper()),
         attack_chain=AttackChain(stages),
         evidence_ids=tuple(dict.fromkeys(data.get("evidence_ids") or [])),
+        disposition=Disposition(str(data.get("disposition") or "INCONCLUSIVE").upper()),
     )

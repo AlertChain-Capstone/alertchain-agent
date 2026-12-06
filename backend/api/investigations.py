@@ -78,6 +78,7 @@ class AttackChainStageOut(_CamelModel):
 
 
 class ConclusionOut(_CamelModel):
+    disposition: str
     summary: str
     severity: str
     confidence: str
@@ -112,6 +113,7 @@ def _evidence_out(ev: Evidence) -> EvidenceOut:
 
 def _conclusion_out(c: Conclusion) -> ConclusionOut:
     return ConclusionOut(
+        disposition=c.disposition,
         summary=c.summary,
         severity=c.severity,
         confidence=c.confidence,
