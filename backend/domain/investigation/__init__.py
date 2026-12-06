@@ -15,6 +15,7 @@ from .models import (
     Investigation,
     InvestigationStatus,
     ReasoningStep,
+    Disposition,
     Severity,
 )
 from .repositories import (
@@ -45,5 +46,6 @@ __all__ = [
     "InvestigationStatus",
     "ReasoningStep",
     "SecurityEventRepository",
+    "Disposition",
     "Severity",
 ]

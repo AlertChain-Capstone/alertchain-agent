@@ -175,7 +175,7 @@ def test_submit_conclusion_tool_completes_with_attack_chain():
     runtime = FakeBedrockRuntime([
         tool_use_response("get_related_events", {"alert_id": "A-1"}),
         tool_use_response("submit_conclusion", {
-            "summary": "Credential compromise then persistence.",
+            "summary": "Credential compromise then persistence.", "disposition": "TRUE_POSITIVE",
             "severity": "HIGH", "confidence": "HIGH",
             "attack_chain": [
                 {"description": "Console login from new IP", "evidence_ids": [EV1]},
@@ -189,6 +189,30 @@ def test_submit_conclusion_tool_completes_with_attack_chain():
     assert inv.status is InvestigationStatus.COMPLETED
     assert len(inv.conclusion.attack_chain.stages) == 2
     assert inv.conclusion.severity.value == "HIGH"
+    assert inv.conclusion.disposition.value == "TRUE_POSITIVE"  # the agent's verdict is carried through
+
+
+def test_submit_conclusion_without_disposition_is_retried_then_completes():
+    # disposition is required too: a call that fills the other fields but omits the verdict
+    # classification is partial, and the agent is asked to resubmit rather than escalating.
+    runtime = FakeBedrockRuntime([
+        tool_use_response("get_related_events", {"alert_id": "A-1"}, "tu-1"),
+        tool_use_response("submit_conclusion", {
+            "summary": "Legitimate automation reading its own parameter.",
+            "severity": "LOW", "confidence": "HIGH",
+            "attack_chain": [{"description": "Parameter read", "evidence_ids": [EV1]}],
+            "evidence_ids": [EV1]}, "tu-2"),  # no disposition
+        tool_use_response("submit_conclusion", {
+            "summary": "Legitimate automation reading its own parameter.", "disposition": "BENIGN",
+            "severity": "LOW", "confidence": "HIGH",
+            "attack_chain": [{"description": "Parameter read", "evidence_ids": [EV1]}],
+            "evidence_ids": [EV1]}, "tu-3"),
+    ])
+    inv = make_harness(runtime).run()
+
+    assert inv.status is InvestigationStatus.COMPLETED
+    assert inv.conclusion.disposition.value == "BENIGN"
+    assert runtime.requests[-1]["messages"][-1]["content"][0]["toolResult"]["status"] == "error"
 
 
 def test_missing_top_level_citations_inherit_only_ids_cited_by_stages():
@@ -196,7 +220,8 @@ def test_missing_top_level_citations_inherit_only_ids_cited_by_stages():
         tool_use_response("get_related_events", {"alert_id": "A-1"}),
         tool_use_response("check_actor_baseline", {"actor": "alice.dev"}),
         tool_use_response("submit_conclusion", {
-            "summary": "Reviewed actor history", "severity": "LOW", "confidence": "MEDIUM",
+            "summary": "Reviewed actor history", "disposition": "BENIGN",
+            "severity": "LOW", "confidence": "MEDIUM",
             "attack_chain": [{"description": "Actor baseline checked", "evidence_ids": [EV2]}]}),
     ])
     inv = make_harness(runtime).run()
@@ -230,7 +255,7 @@ def test_submit_conclusion_citing_unknown_evidence_escalates():
     runtime = FakeBedrockRuntime([
         tool_use_response("get_related_events", {"alert_id": "A-1"}),
         tool_use_response("submit_conclusion", {
-            "summary": "x", "severity": "HIGH", "confidence": "LOW",
+            "summary": "x", "disposition": "TRUE_POSITIVE", "severity": "HIGH", "confidence": "LOW",
             "attack_chain": [], "evidence_ids": [EV1, "INV-1-ev-99"]}),
     ])
     inv = make_harness(runtime).run()
@@ -243,7 +268,8 @@ def test_structured_conclusion_rejects_object_in_place_of_summary():
     runtime = FakeBedrockRuntime([
         tool_use_response("get_related_events", {"alert_id": "A-1"}),
         tool_use_response("submit_conclusion", {
-            "summary": {"invalid": True}, "severity": "HIGH", "confidence": "LOW",
+            "summary": {"invalid": True}, "disposition": "TRUE_POSITIVE",
+            "severity": "HIGH", "confidence": "LOW",
             "evidence_ids": [EV1]}),
     ])
     assert make_harness(runtime).run().status is InvestigationStatus.NEEDS_HUMAN_REVIEW
@@ -256,7 +282,7 @@ def test_empty_submit_conclusion_is_retried_then_completes():
         tool_use_response("submit_conclusion", {}, "tu-2",
                           text="My verdict, written as prose instead of in the tool fields."),
         tool_use_response("submit_conclusion", {
-            "summary": "Discovery by an unbaselined role.", "severity": "LOW",
+            "summary": "Discovery by an unbaselined role.", "disposition": "BENIGN", "severity": "LOW",
             "confidence": "MEDIUM",
             "attack_chain": [{"description": "Service discovery", "evidence_ids": [EV1]}],
             "evidence_ids": [EV1]}, "tu-3"),
@@ -292,7 +318,8 @@ def test_evidence_ids_stay_unique_when_the_index_lags(monkeypatch):
         tool_use_response("create_incident", {"title": "Investigate alice.dev", "severity": "HIGH",
                           "summary": "Credential activity.", "evidence_ids": [EV1, EV2]}, "tu-3"),
         tool_use_response("submit_conclusion", {
-            "summary": "Correlated activity by alice.dev.", "severity": "HIGH", "confidence": "MEDIUM",
+            "summary": "Correlated activity by alice.dev.", "disposition": "TRUE_POSITIVE",
+            "severity": "HIGH", "confidence": "MEDIUM",
             "attack_chain": [{"description": "Access then persistence", "evidence_ids": [EV1, EV2]}],
             "evidence_ids": [EV1, EV2, EV3]}, "tu-4"),
     ])
@@ -313,10 +340,10 @@ def test_submit_conclusion_without_evidence_ids_is_retried_then_completes():
     runtime = FakeBedrockRuntime([
         tool_use_response("get_related_events", {"alert_id": "A-1"}, "tu-1"),
         tool_use_response("submit_conclusion", {
-            "summary": "Snapshot shared externally by an unbaselined role.",
+            "summary": "Snapshot shared externally by an unbaselined role.", "disposition": "TRUE_POSITIVE",
             "severity": "CRITICAL", "confidence": "HIGH"}, "tu-2"),  # no evidence_ids, no chain
         tool_use_response("submit_conclusion", {
-            "summary": "Snapshot shared externally by an unbaselined role.",
+            "summary": "Snapshot shared externally by an unbaselined role.", "disposition": "TRUE_POSITIVE",
             "severity": "CRITICAL", "confidence": "HIGH",
             "attack_chain": [{"description": "Exfil prep", "evidence_ids": [EV1]}],
             "evidence_ids": [EV1]}, "tu-3"),
@@ -335,7 +362,8 @@ def test_evidence_ids_derived_from_attack_chain_completes_without_resubmit():
     runtime = FakeBedrockRuntime([
         tool_use_response("get_related_events", {"alert_id": "A-1"}, "tu-1"),
         tool_use_response("submit_conclusion", {
-            "summary": "Snapshot shared externally.", "severity": "HIGH", "confidence": "MEDIUM",
+            "summary": "Snapshot shared externally.", "disposition": "TRUE_POSITIVE",
+            "severity": "HIGH", "confidence": "MEDIUM",
             "attack_chain": [{"description": "Exfil prep", "evidence_ids": [EV1]}]}, "tu-2"),
     ])
     inv = make_harness(runtime).run()

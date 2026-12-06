@@ -32,6 +32,20 @@ export function formatDateTime(iso) {
 }
 
 // Label and colour for an investigation's status chip.
+// The agent's verdict classification -> how it reads and the badge colour it gets.
+export const DISPOSITIONS = {
+  TRUE_POSITIVE: { label: 'True positive', tone: 'danger' },
+  FALSE_POSITIVE: { label: 'False positive', tone: 'info' },
+  BENIGN: { label: 'Benign', tone: 'success' },
+  INCONCLUSIVE: { label: 'Inconclusive', tone: 'warning' },
+}
+
+// Reads a disposition off a live (API) conclusion; null when there isn't one.
+export function dispositionOf(conclusion) {
+  if (!conclusion?.disposition) return null
+  return DISPOSITIONS[conclusion.disposition] ?? { label: conclusion.disposition, tone: 'info' }
+}
+
 export function statusOf(inv) {
   if (inv.resolution) return { label: `Closed · ${inv.resolution.type}`, tone: inv.resolution.type === 'True positive' ? 'danger' : 'success' }
   if (inv.status === 'paused') return { label: 'Paused', tone: 'warning' }
@@ -42,6 +56,9 @@ export function statusOf(inv) {
     return failed ? { label: `Running · ${failed} step failed`, tone: 'warning' } : { label: 'Running', tone: 'info' }
   }
   if (needsReview(inv)) return { label: 'Needs human review', tone: 'warning' }
+  // A completed live investigation leads with the agent's verdict, not a bare "Completed".
+  const disposition = dispositionOf(inv.conclusion)
+  if (disposition) return disposition
   if (inv.source === 'api') return { label: 'Completed', tone: 'success' }
   return { label: 'Investigation done · Alert open', tone: 'info' }
 }

@@ -195,6 +195,7 @@ class AgentOrchestrator:
         # call too, so include it here and ask the model to resubmit (bounded by the StepLimiter)
         # rather than escalating on the first attempt.
         required = {
+            "disposition": data.get("disposition"),
             "summary": data.get("summary"),
             "severity": data.get("severity"),
             "confidence": data.get("confidence"),
@@ -210,7 +211,7 @@ class AgentOrchestrator:
                     "content": [{"text": (
                         f"Rejected: submit_conclusion was missing {missing}. Do not write the "
                         "verdict as text. Call submit_conclusion once more with every field filled "
-                        "as tool arguments: summary, severity, confidence, attack_chain, and "
+                        "as tool arguments: disposition, summary, severity, confidence, attack_chain, and "
                         "evidence_ids citing only evidence_ids returned by earlier tool calls.")}],
                 }
             }]})

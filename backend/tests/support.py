@@ -83,6 +83,7 @@ def conclusion_json(evidence_ids: list[str], **overrides: Any) -> str:
         "summary": "alice.dev signed in without MFA from unknown IP 203.0.113.50 and three "
                    "minutes later created a new access key: likely credential compromise "
                    "with persistence.",
+        "disposition": "TRUE_POSITIVE",
         "severity": "HIGH",
         "confidence": "HIGH",
         "attack_chain": [

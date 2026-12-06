@@ -9,6 +9,7 @@ from domain.investigation import (
     AttackChainStage,
     Conclusion,
     Confidence,
+    Disposition,
     Evidence,
     EvidenceRepository,
     IncidentRepository,
@@ -72,6 +73,7 @@ def _conclusion() -> Conclusion:
         confidence=Confidence.MEDIUM,
         attack_chain=AttackChain((AttackChainStage("key created", ("inv-1-ev-1",)),)),
         evidence_ids=("inv-1-ev-1",),
+        disposition=Disposition.TRUE_POSITIVE,
     )
 
 
@@ -91,7 +93,20 @@ def test_investigation_round_trip_with_steps_and_conclusion():
     repo.save(inv)
     stored = table.items["inv-1"]
     assert stored["steps"][0]["tool_output"]["score"] == Decimal("0.5")
-    assert repo.get("inv-1") == inv
+    assert stored["conclusion"]["disposition"] == "TRUE_POSITIVE"
+    assert repo.get("inv-1") == inv  # disposition survives the round trip
+
+
+def test_conclusion_without_disposition_loads_as_inconclusive():
+    # Records written before the disposition field existed have no "disposition" key.
+    table = FakeTable("investigation_id")
+    repo = DynamoDBInvestigationRepository(table)
+    inv = _investigation()
+    inv.complete(_conclusion(), {"inv-1-ev-1"})
+    repo.save(inv)
+    del table.items["inv-1"]["conclusion"]["disposition"]  # simulate a legacy record
+
+    assert repo.get("inv-1").conclusion.disposition is Disposition.INCONCLUSIVE
 
 
 def test_investigation_without_conclusion_keeps_status_reason():
