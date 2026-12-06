@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react'
 import AlertBadge from '../shared/AlertBadge'
-import { alerts, alertOrPlaceholder, config, formatDateTime } from './fa2Data'
+import { alerts, alertOrPlaceholder, alertTitle, config, formatDateTime, shortAlertId } from './fa2Data'
 import StatusChip from './StatusChip'
 
 const SCENARIOS = {
@@ -49,7 +49,7 @@ export default function StartInvestigation({ headingRef, investigations, scenari
                 const inv = latestFor(alert.id)
                 return (
                   <tr key={alert.id}>
-                    <td><strong>{alert.id}</strong><div className="fa1-muted">{alert.title}</div></td>
+                    <td><strong>{shortAlertId(alert.id)}</strong><div className="fa1-muted">{alert.title}</div></td>
                     <td className="fa2-break">{alert.eventName}</td>
                     <td>{alert.principal}</td>
                     <td><AlertBadge kind="severity" value={alert.severity} /></td>
@@ -81,7 +81,7 @@ export default function StartInvestigation({ headingRef, investigations, scenari
                 return (
                   <tr key={inv.id}>
                     <td><button type="button" className="fa2-link" onClick={() => onOpen(inv.id)}>{inv.id}</button></td>
-                    <td>{alert.id} · {alert.eventName}</td>
+                    <td>{alertTitle(alert)} <span className="fa1-muted">· {shortAlertId(alert.id)}</span></td>
                     <td><StatusChip inv={inv} /></td>
                     <td>
                       {inv.verdict ? `${inv.verdict} · ${inv.confidence}%`

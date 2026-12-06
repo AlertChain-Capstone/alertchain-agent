@@ -31,6 +31,23 @@ export function formatDateTime(iso) {
   return iso ? new Date(iso).toISOString().slice(0, 16).replace('T', ' ') + ' UTC' : '—'
 }
 
+// A readable one-line title for an alert: what happened, to what, by whom. The raw alert id is a
+// UUID (a stable dedup key, not meant for humans), so the title never leads with it.
+export function alertTitle(alert) {
+  if (!alert) return 'Alert'
+  const event = alert.eventName && alert.eventName !== '—' ? alert.eventName : 'Alert'
+  const resource = alert.resource && alert.resource !== '—' ? ` on ${alert.resource}` : ''
+  const principal = alert.principal && alert.principal !== '—' ? ` by ${alert.principal}` : ''
+  return `${event}${resource}${principal}`
+}
+
+// UUID alert ids are long and unreadable; show a short, stable reference instead. Friendly ids
+// (e.g. ALT-001) are already short, so they pass through unchanged.
+export function shortAlertId(id) {
+  if (!id) return '—'
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-/i.test(id) ? id.slice(0, 8) : id
+}
+
 // Label and colour for an investigation's status chip.
 // The agent's verdict classification -> how it reads and the badge colour it gets.
 export const DISPOSITIONS = {

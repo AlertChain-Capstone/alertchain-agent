@@ -392,6 +392,27 @@ def test_malformed_final_answer_is_repaired_then_completes():
     assert inv.conclusion is not None and inv.conclusion.evidence_ids == (EV1,)
 
 
+def test_prose_final_answer_retries_through_submit_conclusion_tool():
+    # Haiku sometimes ends the run by writing the verdict as prose -- no tool call and no JSON.
+    # The retry keeps the tools available so it can resubmit through submit_conclusion (routing
+    # into the hardened structured path) instead of being forced to re-emit raw JSON and escalating.
+    runtime = FakeBedrockRuntime([
+        tool_use_response("get_related_events", {"alert_id": "A-1"}, "tu-1"),
+        final_response("It is malicious -- written as prose, no tool call and no JSON object."),
+        tool_use_response("submit_conclusion", {
+            "summary": "Secret retrieval by an unbaselined role.", "disposition": "TRUE_POSITIVE",
+            "severity": "HIGH", "confidence": "HIGH",
+            "attack_chain": [{"description": "Credential access", "evidence_ids": [EV1]}],
+            "evidence_ids": [EV1]}, "tu-3"),
+    ])
+    inv = make_harness(runtime).run()
+
+    assert inv.status is InvestigationStatus.COMPLETED
+    assert inv.conclusion.evidence_ids == (EV1,)
+    assert [s.tool_name for s in inv.steps] == [
+        "get_related_events", None, "submit_conclusion"]
+
+
 def test_non_json_final_answer_needs_human_review():
     runtime = FakeBedrockRuntime([
         final_response("Looks suspicious, please check."),
