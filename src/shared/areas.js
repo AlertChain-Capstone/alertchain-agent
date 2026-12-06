@@ -22,6 +22,9 @@ export const navSections = [
         match: (p) => p.startsWith('/investigations') },
       { label: 'Incidents', path: '/incidents', area: 'fa3', icon: 'shield',
         match: (p) => p.startsWith('/incidents') },
+      // TEMPORARY: internal reference check for the team, remove before the final demo.
+      { label: 'Evaluation', path: '/evaluation', area: 'fa2', icon: 'grid',
+        match: (p) => p.startsWith('/evaluation') },
     ],
   },
   {
