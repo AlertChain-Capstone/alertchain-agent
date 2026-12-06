@@ -27,14 +27,16 @@ export default function LiveAsk({ incident, session, setSession }) {
     request.current = controller
     setError('')
     setPending(true)
-    setSession({ question, submittedQuestion: text, response: null })
     try {
       const answer = await incidentsApi.ask(incident, text, { signal: controller.signal })
       if (!controller.signal.aborted) setSession({ question, submittedQuestion: text, response: answer })
     } catch (err) {
       if (!controller.signal.aborted) {
-        if (err.completionUnknown) setError(`${err.message} Sending the question again starts a new request.`)
-        else setError(err.status === 404 ? 'This incident is no longer available.' : 'Could not load an answer. Try again.')
+        if ([401, 403, 404].includes(err.status)) {
+          setSession({ question, submittedQuestion: '', response: null })
+          setError(err.status === 404 ? 'This incident is no longer available.' : 'You no longer have access to this incident.')
+        } else if (err.completionUnknown) setError(`${err.message} Sending the question again starts a new request.`)
+        else setError('Could not load an answer. Try again.')
       }
     } finally {
       if (!controller.signal.aborted) setPending(false)
@@ -49,17 +51,17 @@ export default function LiveAsk({ incident, session, setSession }) {
         <label htmlFor="incident-question">Your question</label>
         <textarea id="incident-question" ref={input} rows={3} maxLength={1000} value={question} disabled={pending}
           placeholder="What does the evidence show?" onChange={(event) => {
-            setSession({ question: event.target.value, submittedQuestion: '', response: null })
+            setSession({ ...session, question: event.target.value })
             setError('')
           }} />
         <div className="fa3-section-heading">
           <small>{question.length}/1000 characters</small>
           <button className="fa3-primary" disabled={pending}>Ask question</button>
         </div>
+        {pending && <p role="status">Reading the incident evidence…</p>}
         {error && <p className="fa3-error" role="alert">{error}</p>}
       </form>
-      <div className="fa3-response" aria-live="polite" aria-busy={pending}>
-        {pending && <p role="status">Reading the incident evidence…</p>}
+      <div className="fa3-response" aria-live="polite">
         {response && <>
           <p className="fa3-question-bubble">{submittedQuestion}</p>
           {response.kind === 'limitation' ? <Notice title="Insufficient evidence"><p>{response.text}</p></Notice>
