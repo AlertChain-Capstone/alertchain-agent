@@ -281,3 +281,31 @@ test('a reopened investigation rebuilds the readable alert snapshot from its own
   // Older records with no get_related_events evidence keep the generic alert-id fallback.
   assert.equal(fromApiInvestigation({ ...reopened, steps: [] }).alertSnapshot, null)
 })
+
+test('the alert snapshot is rebuilt from a later lookup when the first one failed', () => {
+  // The first get_related_events can fail (e.g. a denied CloudTrail query); a later retry returns
+  // the matching alert. A fresh-tab reopen must still recover the readable name from that retry.
+  const apiInv = {
+    investigationId: 'INV-retry', alertId: 'ab12cdef', status: 'COMPLETED', statusReason: null,
+    evidence: [], conclusion: null,
+    steps: [
+      { stepNo: 1, thought: 'Find related events.', toolName: 'get_related_events',
+        toolInput: { alert_id: 'ab12cdef' },
+        toolOutput: { error: 'AccessDenied: cloudtrail:LookupEvents' },
+        timestamp: '2026-11-29T17:35:10Z' },
+      { stepNo: 2, thought: 'Retry the lookup.', toolName: 'get_related_events',
+        toolInput: { alert_id: 'ab12cdef' },
+        toolOutput: { evidence_id: 'INV-retry-ev-1', summary: 'Alert and related events', data: {
+          alert: { alertId: 'ab12cdef', eventName: 'DescribeParameters', principal: 'fixture-operator',
+            resource: 'fixture-project', severity: 'high', eventTime: '2026-11-29T17:35:00Z',
+            source: 'AWS CloudTrail' },
+          related_events: [] } },
+        timestamp: '2026-11-29T17:35:12Z' },
+    ],
+  }
+  assert.deepEqual(fromApiInvestigation(apiInv).alertSnapshot, {
+    id: 'ab12cdef', title: '', eventName: 'DescribeParameters', principal: 'fixture-operator',
+    resource: 'fixture-project', severity: 'HIGH', occurredAt: '2026-11-29T17:35:00Z',
+    source: 'AWS CloudTrail',
+  })
+})
