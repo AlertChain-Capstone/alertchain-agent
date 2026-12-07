@@ -159,6 +159,27 @@ function buildChain(apiInv) {
   return assembleChain(nodes, { window: `${nodes[0].time} → ${nodes.at(-1).time} UTC, ${nodes[0].date}` })
 }
 
+// Reconstruct the alert's readable details from the agent's own evidence. The in-memory
+// alertSnapshot set when the Investigate button is clicked is gone on a direct-link reopen, so
+// without this the header and the Recent Investigations row fall back to the bare alert id. The
+// get_related_events step carries the full alert record for the alert under investigation; return
+// null when it is not there yet so callers keep the generic alert-id fallback for older records.
+export function alertSnapshotFrom(apiInv) {
+  const step = apiInv.steps?.find((s) => s.toolName === 'get_related_events')
+  const a = step?.toolOutput?.data?.alert
+  if (!a || a.alertId !== apiInv.alertId) return null
+  return {
+    id: a.alertId,
+    title: '',
+    eventName: a.eventName ?? '—',
+    principal: a.principal ?? '—',
+    resource: a.resource ?? '—',
+    severity: (a.severity ?? '').toUpperCase() || '—',
+    occurredAt: a.eventTime ?? null,
+    source: a.source ?? '',
+  }
+}
+
 // Maps a GET /investigations/{id} response onto the investigation shape the FA2 screens
 // render. `previous` keeps UI-only state (ticks, notices) across polls.
 export function fromApiInvestigation(apiInv, previous = {}) {
@@ -174,6 +195,9 @@ export function fromApiInvestigation(apiInv, previous = {}) {
     maxSteps: LIVE_MAX_STEPS,
     id: apiInv.investigationId,
     alertId: apiInv.alertId,
+    // Keep a snapshot the Investigate click already supplied; otherwise rebuild it from evidence
+    // so a reopened investigation still shows the readable alert name.
+    alertSnapshot: previous.alertSnapshot ?? alertSnapshotFrom(apiInv),
     status: STATUS[apiInv.status] ?? 'failed',
     apiStatus: apiInv.status,
     statusReason: apiInv.statusReason,
