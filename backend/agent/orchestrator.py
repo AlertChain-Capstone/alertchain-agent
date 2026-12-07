@@ -33,6 +33,11 @@ from .tools import ToolContext, ToolInputError
 _UNUSABLE_STOP_REASONS = {"guardrail_intervened", "content_filtered"}
 
 
+def _valid_ids(evidence_ids: list[str]) -> str:
+    """The evidence ids the agent may cite, for rejection messages."""
+    return ", ".join(evidence_ids) if evidence_ids else "none yet (gather evidence with a tool first)"
+
+
 class LLMGateway(Protocol):
     def converse(
         self, system: str, messages: list[dict[str, Any]], tools: Iterable[ToolDefinition] = ()
@@ -160,10 +165,13 @@ class AgentOrchestrator:
             tool_use,
             {"evidence_id": evidence.id, "summary": result.summary, "data": result.data},
         )
+        content: list[dict[str, Any]] = [{"json": {"evidence_id": evidence.id, "result": result.data}}]
+        if result.note:
+            content.append({"text": f"evidence_id {evidence.id}: {result.note}"})
         return {
             "toolResult": {
                 "toolUseId": tool_use.tool_use_id,
-                "content": [{"json": {"evidence_id": evidence.id, "result": result.data}}],
+                "content": content,
                 "status": "success",
             }
         }
@@ -212,18 +220,7 @@ class AgentOrchestrator:
         }
         if retry and not all(required.values()):
             missing = [field for field, value in required.items() if not value]
-            messages.append(turn.assistant_message)
-            messages.append({"role": "user", "content": [{
-                "toolResult": {
-                    "toolUseId": tool_use.tool_use_id,
-                    "status": "error",
-                    "content": [{"text": (
-                        f"Rejected: submit_conclusion was missing {missing}. Do not write the "
-                        "verdict as text. Call submit_conclusion once more with every field filled "
-                        "as tool arguments: disposition, summary, severity, confidence, attack_chain, and "
-                        "evidence_ids citing only evidence_ids returned by earlier tool calls.")}],
-                }
-            }]})
+            self._resubmit(messages, turn, tool_use, f"was missing {missing}", evidence_ids)
             return False, f"final answer rejected: missing required field(s): {missing}"
 
         known_ids = set(evidence_ids)
@@ -232,10 +229,43 @@ class AgentOrchestrator:
             stage_schema = CONCLUSION_TOOL.input_schema["properties"]["attack_chain"]["items"]
             for stage in data.get("attack_chain", []):
                 validate_input(stage_schema, stage)
-            inv.complete(conclusion_from_tool_input(data), known_ids)
+            conclusion = conclusion_from_tool_input(data)
         except (KeyError, TypeError, ValueError, DomainError) as exc:
             inv.escalate(f"final answer rejected: {exc}")
+            return True, None
+        # One get_related_events call yields ONE evidence id for the alert and all its related
+        # events, but Haiku cites individual related events under ids it numbers itself (seen
+        # live as ev-6..ev-8 and ev-24..ev-27). Escalating on the spot left it no way to correct
+        # that, so name the unknown ids, list the real ones and let it resubmit -- bounded by the
+        # StepLimiter like the missing-field case. Citations are never rewritten for it.
+        unknown = sorted(conclusion.cited_evidence_ids() - known_ids)
+        if retry and unknown:
+            self._resubmit(messages, turn, tool_use,
+                           f"cited evidence ids that do not exist: {unknown}", evidence_ids)
+            return False, f"final answer rejected: conclusion cites unknown evidence: {unknown}"
+        try:
+            inv.complete(conclusion, known_ids)
+        except DomainError as exc:
+            inv.escalate(f"final answer rejected: {exc}")
         return True, None
+
+    @staticmethod
+    def _resubmit(messages: list[dict[str, Any]], turn: ModelTurn, tool_use: ToolUse,
+                  problem: str, evidence_ids: list[str]) -> None:
+        """Reject a submit_conclusion call and ask for a corrected one, listing the valid ids."""
+        messages.append(turn.assistant_message)
+        messages.append({"role": "user", "content": [{
+            "toolResult": {
+                "toolUseId": tool_use.tool_use_id,
+                "status": "error",
+                "content": [{"text": (
+                    f"Rejected: submit_conclusion {problem}. Do not write the verdict as text. "
+                    "Call submit_conclusion once more with every field filled as tool arguments: "
+                    "disposition, summary, severity, confidence, attack_chain, and evidence_ids. "
+                    f"The only valid evidence ids are: {_valid_ids(evidence_ids)}. Cite only these, "
+                    "exactly as written; each one covers everything its tool call returned.")}],
+            }
+        }]})
 
     def _finish(self, inv: Investigation, turn: ModelTurn, messages: list[dict[str, Any]],
                 limiter: StepLimiter, evidence_ids: list[str],
@@ -263,7 +293,7 @@ class AgentOrchestrator:
             return True, None
         messages.append(turn.assistant_message)
         messages.append({"role": "user", "content": [{
-            "text": REPAIR_PROMPT.format(error=first_error)}]})
+            "text": REPAIR_PROMPT.format(error=first_error, valid_ids=_valid_ids(evidence_ids))}]})
         return False, f"final answer rejected: {first_error}"
 
     def _add_step(

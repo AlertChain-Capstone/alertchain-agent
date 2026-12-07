@@ -35,6 +35,8 @@ class ToolContext:
 class ToolResult:
     summary: str  # one line, stored on the Evidence record
     data: dict[str, Any]
+    # Optional guidance sent to the model alongside the result (not stored as evidence).
+    note: str = ""
 
 
 class AgentTool(ABC):
@@ -72,6 +74,11 @@ class GetRelatedEventsTool(AgentTool):
             summary=f"Alert {alert_id} ({alert.get('title', 'untitled')}) "
             f"with {len(related)} related event(s)",
             data={"alert": alert, "related_events": related},
+            # The whole result is ONE piece of evidence. Without saying so, Haiku cited individual
+            # related events under ids it numbered itself, which do not exist.
+            note=(f"This one evidence id covers the alert and all {len(related)} related "
+                  "event(s) in this result. Related events have no evidence ids of their own: "
+                  "cite this id for any of them, and never number or invent evidence ids."),
         )
 
 
