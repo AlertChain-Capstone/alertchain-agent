@@ -67,3 +67,17 @@ test('a reopened live investigation keeps the readable alert name on the page an
   const recent = page.getByRole('region', { name: 'Recent investigations' })
   await expect(recent.getByText(readable)).toBeVisible()
 })
+
+test('a completed live investigation shows its disposition and a time on every trace step', async ({ page }) => {
+  await installApi(page)
+  await page.goto('/#/investigations/INV-live-1')
+  await expect(page.getByRole('heading', { name: 'Investigation INV-live-1' })).toBeVisible()
+
+  // Overview: the agent's classification of the alert, not just a severity.
+  await expect(page.getByText('True positive', { exact: true }).first()).toBeVisible()
+
+  // TC-FA2-INV-08: each reasoning step shows the time the agent recorded for it.
+  await page.getByRole('button', { name: 'Reasoning Trace', exact: true }).click()
+  await expect(page.locator('time[datetime="2026-11-29T17:35:10.000Z"]')).toHaveText('17:35:10 UTC')
+  await expect(page.locator('time[datetime="2026-11-29T17:35:12.000Z"]')).toHaveText('17:35:12 UTC')
+})
