@@ -251,17 +251,97 @@ def test_uncited_structured_verdict_is_retried_then_escalates_naming_evidence_id
     assert inv.conclusion is None
 
 
-def test_submit_conclusion_citing_unknown_evidence_escalates():
+def test_unknown_evidence_citation_escalates_once_resubmits_run_out():
+    # Still bounded: if the agent keeps citing an id that does not exist, the run escalates and
+    # names the id (it now gets a resubmit first, so allow only two model calls here).
     runtime = FakeBedrockRuntime([
         tool_use_response("get_related_events", {"alert_id": "A-1"}),
         tool_use_response("submit_conclusion", {
             "summary": "x", "disposition": "TRUE_POSITIVE", "severity": "HIGH", "confidence": "LOW",
             "attack_chain": [], "evidence_ids": [EV1, "INV-1-ev-99"]}),
     ])
-    inv = make_harness(runtime).run()
+    inv = make_harness(runtime, limiter_factory=lambda: StepLimiter(max_steps=2)).run()
 
     assert inv.status is InvestigationStatus.NEEDS_HUMAN_REVIEW
     assert "INV-1-ev-99" in inv.status_reason
+
+
+# A complete, correctly cited verdict for the A-1 scenario: get_related_events returns EV1.
+VALID_CONCLUSION = {
+    "summary": "alice.dev created an access key after a no-MFA login from a new IP.",
+    "disposition": "TRUE_POSITIVE", "severity": "HIGH", "confidence": "HIGH",
+    "attack_chain": [{"description": "Login then access key creation", "evidence_ids": [EV1]}],
+    "evidence_ids": [EV1],
+}
+
+
+def test_unknown_evidence_citation_is_retried_with_the_valid_ids_then_completes():
+    # Live failures INV-4b97bd2046e0 / INV-57e6a5e1bc62: one get_related_events call yields ONE
+    # evidence id for the alert and all its related events, but Haiku cited individual related
+    # events under ids it numbered itself (ev-6, ev-24...). The run escalated on the spot without
+    # saying which ids exist; now it is rejected with the valid ids and resubmits.
+    runtime = FakeBedrockRuntime([
+        tool_use_response("get_related_events", {"alert_id": "A-1"}, "tu-1"),
+        tool_use_response("submit_conclusion", {
+            "summary": "Backdoor user created.", "disposition": "TRUE_POSITIVE",
+            "severity": "HIGH", "confidence": "HIGH",
+            "attack_chain": [
+                {"description": "Created a user", "evidence_ids": [f"{INVESTIGATION_ID}-ev-6"]},
+                {"description": "Created an access key", "evidence_ids": [EV1]},
+            ]}, "tu-2"),
+        tool_use_response("submit_conclusion", VALID_CONCLUSION, "tu-3"),
+    ])
+    inv = make_harness(runtime).run()
+
+    assert inv.status is InvestigationStatus.COMPLETED
+    assert inv.conclusion.evidence_ids == (EV1,)
+    rejection = runtime.requests[2]["messages"][-1]["content"][0]["toolResult"]
+    assert rejection["status"] == "error"
+    text = rejection["content"][0]["text"]
+    assert f"{INVESTIGATION_ID}-ev-6" in text  # names the invented id
+    assert EV1 in text                           # and lists the ids that do exist
+
+
+def test_missing_field_resubmit_lists_the_valid_evidence_ids():
+    # INV-57e6a5e1bc62 left evidence_ids out three times: the resubmit only said "cite ids from
+    # earlier tool calls" without saying which ids exist.
+    partial = {k: v for k, v in VALID_CONCLUSION.items() if k not in ("attack_chain", "evidence_ids")}
+    runtime = FakeBedrockRuntime([
+        tool_use_response("get_related_events", {"alert_id": "A-1"}, "tu-1"),
+        tool_use_response("submit_conclusion", partial, "tu-2"),
+        tool_use_response("submit_conclusion", VALID_CONCLUSION, "tu-3"),
+    ])
+    inv = make_harness(runtime).run()
+
+    assert inv.status is InvestigationStatus.COMPLETED
+    text = runtime.requests[2]["messages"][-1]["content"][0]["toolResult"]["content"][0]["text"]
+    assert "evidence_ids" in text and EV1 in text
+
+
+def test_prose_answer_nudge_lists_the_valid_evidence_ids():
+    runtime = FakeBedrockRuntime([
+        tool_use_response("get_related_events", {"alert_id": "A-1"}, "tu-1"),
+        final_response("It is malicious -- written as prose, no tool call and no JSON object."),
+        tool_use_response("submit_conclusion", VALID_CONCLUSION, "tu-3"),
+    ])
+    inv = make_harness(runtime).run()
+
+    assert inv.status is InvestigationStatus.COMPLETED
+    nudge = runtime.requests[2]["messages"][-1]["content"][0]["text"]
+    assert EV1 in nudge
+
+
+def test_related_events_result_says_one_evidence_id_covers_every_related_event():
+    runtime = FakeBedrockRuntime([
+        tool_use_response("get_related_events", {"alert_id": "A-1"}, "tu-1"),
+        tool_use_response("submit_conclusion", VALID_CONCLUSION, "tu-2"),
+    ])
+    make_harness(runtime).run()
+
+    content = runtime.requests[1]["messages"][-1]["content"][0]["toolResult"]["content"]
+    assert content[0]["json"]["evidence_id"] == EV1  # the structured result is unchanged
+    note = " ".join(block.get("text", "") for block in content)
+    assert EV1 in note and "related event" in note and "cite" in note
 
 
 def test_structured_conclusion_rejects_object_in_place_of_summary():

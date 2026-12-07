@@ -4,6 +4,14 @@ import { alertById } from './fa2Data'
 const LONG_TRACE = 20
 const PREVIEW_LINES = 12
 
+// Wall-clock time the agent recorded for a step (live runs carry it; prototype steps do not).
+function StepTime({ at }) {
+  const date = at ? new Date(at) : null
+  if (!date || Number.isNaN(date.getTime())) return null
+  const iso = date.toISOString()
+  return <time className="fa1-muted fa2-step-time" dateTime={iso}>{iso.slice(11, 19)} UTC</time>
+}
+
 function longDemoTrace(trace) {
   const extra = Array.from({ length: 24 - trace.length }, (_, i) => ({
     n: trace.length + i + 1,
@@ -108,6 +116,7 @@ export default function ReasoningTrace({ inv, filter, focusStep, onClearFilter }
                 <div className="fa2-step-head">
                   <strong>Step {step.n}: {step.decision}</strong>
                   {step.tool && <span className="fa2-tool-chip">{step.tool}</span>}
+                  <StepTime at={step.at} />
                   {step.failed
                     ? <span className="fa2-outcome fa2-outcome-failed">Step failed</span>
                     : step.evidence?.length
