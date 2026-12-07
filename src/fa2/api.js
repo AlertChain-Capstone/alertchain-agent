@@ -161,23 +161,28 @@ function buildChain(apiInv) {
 
 // Reconstruct the alert's readable details from the agent's own evidence. The in-memory
 // alertSnapshot set when the Investigate button is clicked is gone on a direct-link reopen, so
-// without this the header and the Recent Investigations row fall back to the bare alert id. The
-// get_related_events step carries the full alert record for the alert under investigation; return
-// null when it is not there yet so callers keep the generic alert-id fallback for older records.
+// without this the header and the Recent Investigations row fall back to the bare alert id. A
+// get_related_events step carries the full alert record for the alert under investigation. Scan
+// every such step rather than just the first: the first lookup can fail (denied query, no data)
+// while a later retry returns the matching alert. Return null when none carry it, so callers keep
+// the generic alert-id fallback for older records.
 export function alertSnapshotFrom(apiInv) {
-  const step = apiInv.steps?.find((s) => s.toolName === 'get_related_events')
-  const a = step?.toolOutput?.data?.alert
-  if (!a || a.alertId !== apiInv.alertId) return null
-  return {
-    id: a.alertId,
-    title: '',
-    eventName: a.eventName ?? '—',
-    principal: a.principal ?? '—',
-    resource: a.resource ?? '—',
-    severity: (a.severity ?? '').toUpperCase() || '—',
-    occurredAt: a.eventTime ?? null,
-    source: a.source ?? '',
+  for (const step of apiInv.steps ?? []) {
+    if (step.toolName !== 'get_related_events') continue
+    const a = step.toolOutput?.data?.alert
+    if (!a || a.alertId !== apiInv.alertId) continue
+    return {
+      id: a.alertId,
+      title: '',
+      eventName: a.eventName ?? '—',
+      principal: a.principal ?? '—',
+      resource: a.resource ?? '—',
+      severity: (a.severity ?? '').toUpperCase() || '—',
+      occurredAt: a.eventTime ?? null,
+      source: a.source ?? '',
+    }
   }
+  return null
 }
 
 // Maps a GET /investigations/{id} response onto the investigation shape the FA2 screens
