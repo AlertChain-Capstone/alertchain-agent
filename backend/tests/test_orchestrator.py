@@ -549,3 +549,39 @@ def test_model_call_failure_marks_failed():
 
     assert inv.status is InvestigationStatus.FAILED
     assert "AccessDeniedException" in inv.status_reason
+
+
+def test_token_usage_adds_up_every_model_call_and_is_logged(caplog):
+    # Each scripted tool turn reports 400 in / 40 out and the final answer 900 in / 150 out.
+    runtime = FakeBedrockRuntime([
+        tool_use_response("get_related_events", {"alert_id": "A-1"}, "tu-1"),
+        tool_use_response("check_actor_baseline", {"actor": "alice.dev"}, "tu-2"),
+        final_response(conclusion_json([EV1, EV2])),
+    ])
+    h = make_harness(runtime)
+
+    with caplog.at_level("INFO", logger="agent.orchestrator"):
+        inv = h.run()
+
+    assert inv.status is InvestigationStatus.COMPLETED
+    usage = inv.token_usage
+    assert (usage.model_calls, usage.input_tokens, usage.output_tokens) == (3, 1700, 230)
+    assert h.investigations.get(INVESTIGATION_ID).token_usage == usage  # persisted with the run
+    assert (f"investigation {INVESTIGATION_ID} finished COMPLETED: 3 model calls, "
+            "1700 input tokens, 230 output tokens") in caplog.messages
+
+
+def test_token_usage_keeps_calls_made_before_a_model_failure():
+    def respond(i):
+        if i == 0:
+            return tool_use_response("get_related_events", {"alert_id": "A-1"}, "tu-1")
+        raise RuntimeError("ThrottlingException")
+
+    h = make_harness(FakeBedrockRuntime(respond))
+
+    inv = h.run()
+
+    assert inv.status is InvestigationStatus.FAILED
+    # The failed call reported no usage; the one that succeeded is still counted.
+    usage = h.investigations.get(INVESTIGATION_ID).token_usage
+    assert (usage.model_calls, usage.input_tokens, usage.output_tokens) == (1, 400, 40)

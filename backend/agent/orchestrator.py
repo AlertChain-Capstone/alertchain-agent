@@ -8,6 +8,7 @@ trips or the final answer is unusable, and FAILED when the model call itself fai
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Callable, Iterable
 from datetime import UTC, datetime
 from typing import Any, Protocol
@@ -31,6 +32,11 @@ from .step_limiter import StepLimiter
 from .tools import ToolContext, ToolInputError
 
 _UNUSABLE_STOP_REASONS = {"guardrail_intervened", "content_filtered"}
+
+logger = logging.getLogger(__name__)
+# Lambda's text log format leaves the root logger at WARNING; the per-run token line below is
+# INFO and must still reach CloudWatch, where Logs Insights can add it up.
+logger.setLevel(logging.INFO)
 
 
 def _valid_ids(evidence_ids: list[str]) -> str:
@@ -95,6 +101,7 @@ class AgentOrchestrator:
                 inv.fail(str(exc))
                 break
             limiter.record_step()
+            inv.record_model_call(turn.input_tokens, turn.output_tokens)
 
             # The final verdict arrives as a submit_conclusion tool call (validated structured
             # output), not free text -- so it can never be malformed JSON.
@@ -129,6 +136,10 @@ class AgentOrchestrator:
             continue
 
         self._investigations.save(inv)
+        usage = inv.token_usage
+        logger.info(
+            "investigation %s finished %s: %d model calls, %d input tokens, %d output tokens",
+            inv.id, inv.status.value, usage.model_calls, usage.input_tokens, usage.output_tokens)
         return inv
 
     def _run_tool(self, inv: Investigation, tool_use: ToolUse, turn: ModelTurn,

@@ -35,6 +35,7 @@ from domain.investigation import (
     ReasoningStep,
     SecurityEventRepository,
     Severity,
+    TokenUsage,
 )
 
 RELATED_EVENT_LIMIT = 25
@@ -114,6 +115,19 @@ def _conclusion_from_item(item: dict[str, Any]) -> Conclusion:
     )
 
 
+def _token_usage_to_item(usage: TokenUsage) -> dict[str, int]:
+    return {"model_calls": usage.model_calls, "input_tokens": usage.input_tokens,
+            "output_tokens": usage.output_tokens}
+
+
+def _token_usage_from_item(item: dict[str, Any] | None) -> TokenUsage:
+    # Investigations saved before token usage was recorded have no item: zero, not unknown.
+    if not item:
+        return TokenUsage()
+    return TokenUsage(int(item.get("model_calls", 0)), int(item.get("input_tokens", 0)),
+                      int(item.get("output_tokens", 0)))
+
+
 class DynamoDBInvestigationRepository(InvestigationRepository):
     def __init__(self, table: Any) -> None:
         self._table = table
@@ -129,6 +143,7 @@ class DynamoDBInvestigationRepository(InvestigationRepository):
             steps=[_step_from_item(s) for s in item.get("steps", [])],
             conclusion=_conclusion_from_item(item["conclusion"]) if item.get("conclusion") else None,
             status_reason=item.get("status_reason"),
+            token_usage=_token_usage_from_item(item.get("token_usage")),
         )
 
     def save(self, investigation: Investigation) -> None:
@@ -137,6 +152,7 @@ class DynamoDBInvestigationRepository(InvestigationRepository):
             "alert_id": investigation.alert_id,
             "status": investigation.status.value,
             "steps": [_step_to_item(s) for s in investigation.steps],
+            "token_usage": _token_usage_to_item(investigation.token_usage),
         }
         if investigation.conclusion is not None:
             item["conclusion"] = _conclusion_to_item(investigation.conclusion)

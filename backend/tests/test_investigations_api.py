@@ -60,6 +60,8 @@ def test_post_returns_202_and_run_completes_in_background():
     assert body["conclusion"]["evidenceIds"] == [EV1, EV2]
     assert body["conclusion"]["attackChain"][0]["evidenceIds"] == [EV1]
     assert "<thinking>" not in body["conclusion"]["summary"]
+    # Two tool turns (400 in / 40 out each) and the final answer (900 in / 150 out).
+    assert body["tokenUsage"] == {"modelCalls": 3, "inputTokens": 1700, "outputTokens": 230}
 
 
 def test_get_while_running_shows_running_without_conclusion():
@@ -72,6 +74,7 @@ def test_get_while_running_shows_running_without_conclusion():
     assert body["status"] == "RUNNING"
     assert body["steps"] == [] and body["evidence"] == []
     assert body["conclusion"] is None
+    assert body["tokenUsage"] == {"modelCalls": 0, "inputTokens": 0, "outputTokens": 0}
 
 
 def test_escalated_run_reports_reason():

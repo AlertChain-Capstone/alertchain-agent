@@ -35,6 +35,7 @@ from domain.investigation import (
     InvestigationStatus,
     ReasoningStep,
     SecurityEventRepository,
+    TokenUsage,
 )
 
 logger = logging.getLogger(__name__)
@@ -86,6 +87,12 @@ class ConclusionOut(_CamelModel):
     evidence_ids: list[str]
 
 
+class TokenUsageOut(_CamelModel):
+    model_calls: int
+    input_tokens: int
+    output_tokens: int
+
+
 class InvestigationOut(_CamelModel):
     investigation_id: str
     alert_id: str
@@ -94,6 +101,7 @@ class InvestigationOut(_CamelModel):
     steps: list[ReasoningStepOut]
     evidence: list[EvidenceOut]
     conclusion: ConclusionOut | None
+    token_usage: TokenUsageOut
 
 
 def _step_out(step: ReasoningStep) -> ReasoningStepOut:
@@ -123,6 +131,11 @@ def _conclusion_out(c: Conclusion) -> ConclusionOut:
         ],
         evidence_ids=list(c.evidence_ids),
     )
+
+
+def _token_usage_out(usage: TokenUsage) -> TokenUsageOut:
+    return TokenUsageOut(model_calls=usage.model_calls, input_tokens=usage.input_tokens,
+                         output_tokens=usage.output_tokens)
 
 
 def _new_investigation_id() -> str:
@@ -203,6 +216,7 @@ class InvestigationsRouter:
             steps=[_step_out(s) for s in inv.steps],
             evidence=[_evidence_out(e) for e in evidence],
             conclusion=_conclusion_out(inv.conclusion) if inv.conclusion else None,
+            token_usage=_token_usage_out(inv.token_usage),
         )
 
 
