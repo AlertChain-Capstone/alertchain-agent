@@ -17,6 +17,7 @@ from .models import (
     ReasoningStep,
     Disposition,
     Severity,
+    TokenUsage,
 )
 from .repositories import (
     ActorBaselineRepository,
@@ -48,4 +49,5 @@ __all__ = [
     "SecurityEventRepository",
     "Disposition",
     "Severity",
+    "TokenUsage",
 ]

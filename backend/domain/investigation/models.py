@@ -108,6 +108,22 @@ class Conclusion:
         return set(self.evidence_ids) | self.attack_chain.evidence_ids
 
 
+@dataclass(frozen=True)
+class TokenUsage:
+    """Model calls and tokens one investigation used, as reported by the model provider.
+
+    Tokens only, no prices: prices change and differ per model and endpoint, so cost is worked
+    out from these counts when it is needed."""
+
+    model_calls: int = 0
+    input_tokens: int = 0
+    output_tokens: int = 0
+
+    def plus(self, input_tokens: int, output_tokens: int) -> TokenUsage:
+        return TokenUsage(self.model_calls + 1, self.input_tokens + input_tokens,
+                          self.output_tokens + output_tokens)
+
+
 @dataclass
 class Investigation:
     id: str
@@ -116,6 +132,10 @@ class Investigation:
     steps: list[ReasoningStep] = field(default_factory=list)
     conclusion: Conclusion | None = None
     status_reason: str | None = None
+    token_usage: TokenUsage = field(default_factory=TokenUsage)
+
+    def record_model_call(self, input_tokens: int, output_tokens: int) -> None:
+        self.token_usage = self.token_usage.plus(input_tokens, output_tokens)
 
     def add_step(self, step: ReasoningStep) -> None:
         self._require_running()

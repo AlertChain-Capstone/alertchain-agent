@@ -18,6 +18,7 @@ from domain.investigation import (
     ReasoningStep,
     SecurityEventRepository,
     Severity,
+    TokenUsage,
 )
 from infra.dynamodb import (
     DynamoDBEvidenceRepository,
@@ -204,3 +205,31 @@ def test_build_dynamodb_runtime_uses_table_names_from_env():
     runtime = build_dynamodb_runtime(llm=object(), dynamodb=resource, env=env)
     assert isinstance(runtime.investigations, DynamoDBInvestigationRepository)
     assert sorted(resource.requested) == ["a", "e", "i", "n"]
+
+
+def test_token_usage_round_trips_from_dynamodb_numbers():
+    table = FakeTable("investigation_id")
+    repo = DynamoDBInvestigationRepository(table)
+    inv = _investigation()
+    inv.record_model_call(1200, 90)
+    inv.record_model_call(20_000, 310)
+    repo.save(inv)
+    assert table.items["inv-1"]["token_usage"] == {
+        "model_calls": 2, "input_tokens": 21_200, "output_tokens": 400}
+    # boto3 reads numbers back as Decimal.
+    table.items["inv-1"]["token_usage"] = {
+        k: Decimal(v) for k, v in table.items["inv-1"]["token_usage"].items()}
+
+    loaded = repo.get("inv-1")
+
+    assert loaded == inv
+    assert isinstance(loaded.token_usage.input_tokens, int)
+
+
+def test_investigation_saved_before_token_usage_loads_as_zero():
+    table = FakeTable("investigation_id")
+    repo = DynamoDBInvestigationRepository(table)
+    repo.save(_investigation())
+    del table.items["inv-1"]["token_usage"]  # simulate a record from before this field
+
+    assert repo.get("inv-1").token_usage == TokenUsage()
