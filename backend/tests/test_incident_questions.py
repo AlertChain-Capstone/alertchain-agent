@@ -89,6 +89,19 @@ def test_invalid_partial_and_tool_request_responses_are_withheld(stored, monkeyp
     assert len(runtime.requests) == 1
 
 
+def test_json_fence_keeps_the_same_citation_checks(stored, monkeypatch):
+    _, service = stored
+    valid = json.dumps(selected(("E1", "summary")))
+    foreign = json.dumps(selected(("FOREIGN", "summary")))
+    wire(monkeypatch, service, [final_response(text) for text in (
+        f"```json\n{valid}\n```", f"```json\n{foreign}\n```", f"Extra claim\n```json\n{valid}\n```",
+    )])
+    assert endpoint()[1] == {"kind": "answer", "text": "[E1] Account alpha was recorded.", "citations": ["E1"]}
+    for _ in range(2):
+        result = endpoint()[1]
+        assert (result["kind"], result["citations"]) == ("limitation", [])
+
+
 def test_missing_incident_empty_evidence_and_foreign_question_skip_model(stored, monkeypatch):
     records, service = stored
     runtime = wire(monkeypatch, service, [])
