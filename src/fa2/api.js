@@ -1,27 +1,19 @@
 // FA2 client for the investigations API (backend/api/investigations.py).
 // Mock mode (the inception prototype's simulated agent) is used when VITE_USE_MOCK=true,
 // or when no VITE_API_BASE_URL is configured, so local dev and e2e tests keep working.
+import { apiUrl as apiBaseUrl } from '../shared/api.js'
 import { requestJson } from '../shared/http.js'
 import { sandboxFetch } from '../shared/sandboxFetch.js'
 import { assembleChain } from './killchain.js'
 export { ApiError } from '../shared/http.js'
 
-const viteEnv = import.meta.env ?? {}
+export { apiBaseUrl }
+export { isMockMode } from '../shared/api.js'
 
 export const POLL_INTERVAL_MS = 2000
 // Matches StepLimiter's DEFAULT_MAX_STEPS in backend/agent/step_limiter.py.
 export const LIVE_MAX_STEPS = 10
 const MAX_POLL_FAILURES = 3
-
-// FA1 accepts VITE_API_URL or VITE_API_BASE_URL; FA2 must agree, or the Investigate
-// button on a live alert would start a simulated run.
-export function apiBaseUrl(env = viteEnv) {
-  return (env.VITE_API_URL?.trim() || env.VITE_API_BASE_URL?.trim() || '').replace(/\/+$/, '')
-}
-
-export function isMockMode(env = viteEnv) {
-  return env.VITE_USE_MOCK === 'true' || !apiBaseUrl(env)
-}
 
 function abortError() {
   return new DOMException('Polling stopped', 'AbortError')
